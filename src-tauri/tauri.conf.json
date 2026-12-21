@@ -1,0 +1,24 @@
+{
+  "productName": "Trama",
+  "identifier": "studio.trama.desktop",
+  "version": "2.1.1",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../src/assets/trama.ico"
+    ]
+  }
+}

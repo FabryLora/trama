@@ -1,0 +1,16 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.trama.json
+tableros*.json
+tableros*.json.bak
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+.env
+.env.*
+/backups/
+/blobs/
+/media/

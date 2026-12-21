@@ -1,0 +1,67 @@
+/* The viewer belongs to the window, independently of canvas zoom and pan. */
+#carousel-viewer{
+  position:fixed;inset:0;margin:0;padding:0;border:0;
+  width:100vw;height:100dvh;max-width:none;max-height:none;
+  background:transparent;color:#faf9f8;overflow:hidden;user-select:none;
+  --viewer-ease:cubic-bezier(.22,.8,.25,1);
+}
+#carousel-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#carousel-viewer::backdrop{
+  background:radial-gradient(ellipse at center,#202127dd,#101013f5 86%);
+  backdrop-filter:blur(17px) saturate(.55)
+}
+.viewer-header,.viewer-footer{
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  zoom:var(--ui-scale);font-size:13px;font-weight:700
+}
+.viewer-header{justify-content:space-between;min-height:58px;padding:0 calc(155px / var(--ui-scale)) 0 22px}
+.viewer-tools,.viewer-label,.viewer-pages{display:flex;align-items:center;gap:9px}
+.viewer-label [data-icon]{color:#ffb498}
+.viewer-label [data-icon] svg{width:21px;height:21px}
+#viewer-count{font-size:12px;font-variant-numeric:tabular-nums;color:#dedde3;margin-left:5px;padding-left:14px;border-left:1px solid #ffffff36}
+.viewer-pages{color:#d2d1d7;font-size:12px;font-variant-numeric:tabular-nums}
+#carousel-viewer button:not(.viewer-photo){
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-width:34px;height:34px;background:#ffffff0d;border:1px solid #ffffff24;border-radius:50%
+}
+#carousel-viewer button:not(.viewer-photo):hover{background:#ffffff20;border-color:#ffffff52}
+#carousel-viewer button[data-viewer="expand"]{padding:0 12px;border-radius:18px;font-size:12px}
+#carousel-viewer button[data-viewer="expand"][aria-pressed=true]{color:#ffc3ab;border-color:#fab29766}
+.viewer-stage{position:relative;margin:0 clamp(22px,4vw,84px);min-height:0}
+.viewer-photo{
+  position:absolute;display:block;padding:0;outline-offset:5px;z-index:1;
+  border-radius:10px;cursor:pointer;background:#24252a;
+  box-shadow:0 0 0 1px #ffffff2b,0 6px 18px #0005
+}
+.viewer-photo img{display:block;width:100%;height:100%;pointer-events:none;border-radius:inherit;object-fit:contain}
+.viewer-photo:not(.is-main) img{filter:brightness(.82)}
+.viewer-photo:not(.is-main):hover img,.viewer-photo:focus-visible img{filter:none}
+.viewer-photo:not(.is-main):hover{box-shadow:0 0 0 2px #ffc0a7,0 12px 28px #0008;z-index:2}
+.viewer-photo.is-main{z-index:3;border-radius:7px;cursor:zoom-in;box-shadow:0 0 0 1px #ffffff32,0 18px 60px #0008}
+.is-solo .viewer-photo.is-main{cursor:zoom-out}
+.viewer-photo.is-main:disabled{cursor:default}
+.viewer-footer{padding:14px 18px 18px}
+#viewer-caption{width:clamp(150px,25vw,380px);max-width:55%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:14px;font-weight:690}
+#carousel-viewer .viewer-footer button{width:38px;height:38px}
+#carousel-viewer.is-closing{pointer-events:none}
+@media(max-width:1050px){
+  .viewer-header{padding-left:12px;gap:5px}
+  .viewer-tools,.viewer-label,.viewer-pages{gap:5px}
+  .viewer-label [data-icon],#carousel-viewer button[data-viewer="expand"] span:last-child{display:none}
+  #carousel-viewer button[data-viewer="expand"]{padding:0}
+  #viewer-count{margin:0;padding:0;border:0}
+}
+@media(max-height:720px){
+  .viewer-footer{padding-block:8px}
+  .viewer-header{min-height:51px}
+}
+@keyframes viewer-dim{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-reduce-motion]) #carousel-viewer[open]::backdrop{animation:viewer-dim .3s ease-out both}
+  :root:not([data-reduce-motion]) #carousel-viewer.is-closing::backdrop{animation:viewer-leave .28s ease-in both}
+  :root:not([data-reduce-motion]) #carousel-viewer.is-closing :is(.viewer-header,.viewer-footer){animation:viewer-leave .15s ease-in both}
+  :root:not([data-reduce-motion]) .viewer-photo:not(.is-main):hover{scale:1.045}
+  :root:not([data-reduce-motion]) .viewer-photo{transition:scale .18s var(--viewer-ease),box-shadow .22s ease}
+  :root:not([data-reduce-motion]) .viewer-photo img{transition:filter .2s ease}
+}
+@keyframes viewer-leave{to{opacity:0}}

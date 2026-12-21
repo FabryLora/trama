@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: http://asset.localhost; media-src 'self' blob: data: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost http://asset.localhost; base-uri 'none'; form-action 'none'">
+  <title>Trama</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="sprites.css">
+  <script type="module" src="desktop.js"></script>
+</head>
+<body>
+  <div class="window">
+    <aside id="workspace-sidebar" class="sidebar" aria-label="Navegación">
+      <div class="brand"><span class="brand-mark" data-icon="brand"></span><span>Trama<span class="brand-period">.</span></span></div>
+      <div class="sidebar-body">
+        <nav class="primary-nav" aria-label="Espacio de trabajo">
+          <button class="nav-item" data-action="home"><span data-icon="layout"></span><span>Vista general</span></button>
+          <button class="nav-item" data-action="pending"><span data-icon="calendar"></span><span>Pendientes</span></button>
+          <button class="nav-item" data-action="search"><span data-icon="search"></span><span>Buscar</span><kbd>Ctrl K</kbd></button>
+          <button class="nav-item" data-action="tour"><span data-icon="help"></span><span>Recorrido guiado</span></button>
+        </nav>
+        <div class="board-nav">
+          <div class="nav-caption">MIS TABLEROS <button class="icon-button" data-action="new-board" aria-label="Nuevo tablero" title="Nuevo tablero"><span data-icon="plus"></span></button></div>
+          <nav id="boards" aria-label="Mis tableros"></nav>
+          <button class="add-board" data-action="new-board"><span data-icon="plus"></span> Nuevo tablero</button>
+        </div>
+      </div>
+      <div class="sidebar-footer">
+        <span class="workspace-avatar" data-icon="layers"></span>
+        <div><strong>Mi espacio</strong><small>En este dispositivo</small></div>
+        <button class="icon-button help" data-action="help" aria-label="Ayuda y atajos" title="Ayuda y atajos"><span data-icon="help"></span></button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="window-header">
+        <div class="header-path">
+          <button id="workspace-toggle" class="icon-button" data-action="toggle-workspace" aria-label="Ocultar panel de tableros" aria-controls="workspace-sidebar" aria-expanded="true" title="Ocultar panel de tableros"><span data-icon="sidebar"></span></button>
+          <div id="breadcrumbs" class="breadcrumbs" aria-label="Ruta del tablero"></div>
+        </div>
+        <div class="header-actions">
+          <button id="focus-mode" class="icon-button" data-action="focus" aria-label="Modo foco" aria-pressed="false" title="Modo foco (F8)"><span data-icon="focus"></span></button>
+          <button id="accessibility-toggle" class="icon-button" data-action="accessibility" aria-label="Accesibilidad" title="Accesibilidad" aria-haspopup="menu"><span data-icon="accessibility"></span></button>
+          <button id="theme-toggle" class="icon-button theme-toggle" data-action="theme" aria-label="Tema oscuro" aria-pressed="false" title="Activar tema oscuro"><span data-icon="moon"></span></button>
+          <button id="export" aria-label="Exportar" class="button button-plain" data-action="export"><span data-icon="export"></span><span class="export-label">Exportar</span></button>
+          <button id="board-menu" class="icon-button" data-action="board-menu" aria-label="Opciones del tablero" title="Opciones del tablero" aria-haspopup="menu"><span data-icon="more"></span></button>
+        </div>
+      </header>
+      <section id="board-view" class="board-view" aria-labelledby="board-title">
+        <header class="board-header">
+          <div class="board-overview">
+            <div id="board-icon" class="board-icon"></div>
+            <div class="board-copy"><h1 id="board-title" tabindex="0" role="button" data-action="rename-current"></h1><input id="board-name" maxlength="160" aria-label="Nombre del tablero" hidden><p id="board-description"></p></div>
+            <div class="board-status">
+              <button id="save-status" class="save-status" data-action="retry-save" disabled><i></i><span>Guardado localmente</span></button>
+              <div class="history-tools" aria-label="Historial del tablero">
+                <button class="icon-button" id="placement-mode" data-action="placement-mode" aria-label="Opciones junto a la tarjeta" aria-pressed="true"><span data-icon="layers"></span></button>
+                <button class="icon-button" id="undo" data-action="undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" disabled><span data-icon="undo"></span></button>
+                <button class="icon-button" id="redo" data-action="redo" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)" disabled><span data-icon="redo"></span></button>
+              </div>
+            </div>
+          </div>
+        </header>
+        <div class="workarea">
+          <aside id="insert-tools" class="insert-tools" aria-label="Herramientas del lienzo">
+            <section id="insertion-pane" aria-labelledby="insert-caption" aria-describedby="insert-tip">
+              <h2 id="insert-caption">Añadir</h2>
+              <p id="insert-tip">Arrastrá o hacé clic</p>
+              <div id="card-tools" class="card-tools"></div>
+            </section>
+            <section id="inspector" class="inspector" aria-labelledby="inspector-title" hidden></section>
+          </aside>
+          <div class="canvas-area">
+            <div id="viewport" class="viewport" tabindex="0" aria-label="Lienzo del tablero">
+              <div id="world" class="world">
+                <div id="camera" class="camera">
+                  <div id="stage" class="stage"></div>
+                  <div id="placement-preview" class="placement-preview" aria-hidden="true" hidden></div>
+                  <div id="selection-box" class="selection-box" aria-hidden="true" hidden></div>
+                </div>
+              </div>
+            </div>
+            <div class="canvas-hint"><kbd>Espacio</kbd><span>+ arrastrar para mover</span></div>
+            <div class="canvas-controls" aria-label="Zoom del lienzo">
+              <button class="icon-button" data-action="zoom-out" aria-label="Alejar" title="Alejar"><span data-icon="minus"></span></button>
+              <button id="zoom-label" class="zoom-label" data-action="zoom-reset" title="Volver a 100 %" aria-label="Volver a 100 %">100%</button>
+              <button class="icon-button" data-action="zoom-in" aria-label="Acercar" title="Acercar"><span data-icon="plus"></span></button>
+              <span class="toolbar-divider"></span>
+              <button class="icon-button" data-action="fit" aria-label="Ajustar a la ventana" title="Ajustar a la ventana"><span data-icon="fit"></span></button>
+            </div>
+            <div id="drop-indicator" class="drop-indicator" hidden><span data-icon="image"></span><span class="drop-message">Soltá las imágenes o los videos para añadirlos</span></div>
+          </div>
+        </div>
+      </section>
+      <section id="home-view" class="home-view" hidden aria-labelledby="home-title">
+        <div class="home-heading"><div><h1 id="home-title">Tus tableros</h1><p>Elegí un tablero para seguir trabajando.</p></div><button class="button button-primary" data-action="new-board"><span data-icon="plus"></span>Nuevo tablero</button></div>
+        <div id="home-grid" class="home-grid"></div>
+      </section>
+    </main>
+  </div>
+  <div id="popover" class="popover" role="menu" hidden></div>
+  <dialog id="dialog" class="dialog"><div id="dialog-content"></div></dialog>
+  <dialog id="carousel-viewer" aria-label="Visor del carrusel">
+    <header class="viewer-header">
+      <div class="viewer-label"><span data-icon="carousel"></span><span id="viewer-kind">Carrusel</span> <span id="viewer-count"></span></div>
+      <div class="viewer-pages" hidden>
+        <button type="button" data-viewer="page-back" aria-label="Miniaturas anteriores" title="Miniaturas anteriores"><span data-icon="previous"></span></button>
+        <span id="viewer-page"></span>
+        <button type="button" data-viewer="page-next" aria-label="Más miniaturas" title="Más miniaturas"><span data-icon="chevron"></span></button>
+      </div>
+      <div class="viewer-tools">
+        <button type="button" data-viewer="expand" aria-label="Alternar miniaturas" aria-pressed="false" title="Alternar miniaturas (Espacio)"><span data-icon="fit"></span><span>Solo imagen</span></button>
+        <button type="button" data-viewer="close" title="Cerrar (Esc)" aria-label="Cerrar visor" autofocus><span data-icon="close"></span></button>
+      </div>
+    </header>
+    <div class="viewer-stage"></div>
+    <footer class="viewer-footer">
+      <button type="button" data-viewer="previous" aria-label="Imagen anterior" title="Imagen anterior (←)"><span data-icon="previous"></span></button>
+      <strong id="viewer-caption" aria-live="polite"></strong>
+      <button type="button" data-viewer="next" aria-label="Imagen siguiente" title="Imagen siguiente (→)"><span data-icon="chevron"></span></button>
+    </footer>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
