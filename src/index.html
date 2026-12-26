@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="viewer.css">
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="assistant.css">
+  <link rel="stylesheet" href="data-cards.css">
   <link rel="stylesheet" href="sprites.css">
   <script type="module" src="desktop.js"></script>
 </head>
@@ -101,6 +102,7 @@
                 </header>
                 <canvas tabindex="0" id="map-preview" aria-label="Minimapa del lienzo. Hacé clic para ir a un punto, arrastrá el marco o usá las flechas para moverte."></canvas>
               </section>
+              <button type="button" id="toggle-snap" class="icon-button" data-action="toggle-snap" aria-pressed="false" title="Magnetismo · Alinear al mover" aria-label="Magnetismo"><span data-icon="magnet"></span></button>
               <button type="button" id="toggle-map" class="icon-button" data-action="toggle-map" aria-pressed="false" aria-controls="canvas-map" title="Minimapa (M)" aria-label="Minimapa"><span data-icon="minimap"></span></button>
               <button type="button" class="icon-button" data-action="open-templates" title="Insertar plantilla" aria-label="Insertar plantilla"><span data-icon="layers"></span></button>
               <button type="button" class="icon-button" data-action="board-design" title="Estilo del tablero" aria-label="Estilo del tablero" aria-haspopup="dialog"><span data-icon="palette"></span></button>
@@ -112,7 +114,7 @@
               <span class="toolbar-divider"></span>
               <button class="icon-button" data-action="fit" aria-label="Ajustar a la ventana" title="Ajustar a la ventana"><span data-icon="fit"></span></button>
             </div>
-            <div id="drop-indicator" class="drop-indicator" hidden><span data-icon="image"></span><span class="drop-message">Soltá las imágenes o los videos para añadirlos</span></div>
+            <div id="drop-indicator" class="drop-indicator" hidden><span data-icon="image"></span><span class="drop-message">Soltá imágenes, videos o audios para añadirlos</span></div>
           </div>
         </div>
       </section>

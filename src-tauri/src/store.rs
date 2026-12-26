@@ -125,7 +125,9 @@ pub fn valid_file(key: &str) -> bool {
                 && matches!(ext, "png" | "jpeg" | "gif" | "webp" | "avif" | "bmp")
         }
         "media" => {
-            id.len() == 36 && uuid::Uuid::parse_str(id).is_ok() && matches!(ext, "mp4" | "webm")
+            id.len() == 36
+                && uuid::Uuid::parse_str(id).is_ok()
+                && matches!(ext, "mp4" | "webm" | "mp3" | "m4a" | "ogg" | "flac" | "wav")
         }
         _ => false,
     }
@@ -155,9 +157,16 @@ impl Store {
                 ext.to_ascii_lowercase()
             )
         } else {
-            let ext = head
-                .strip_prefix("data:video/")
-                .context("Tipo incompatible")?;
+            let ext = match head {
+                "data:video/mp4" => "mp4",
+                "data:video/webm" => "webm",
+                "data:audio/mpeg" => "mp3",
+                "data:audio/mp4" => "m4a",
+                "data:audio/wav" => "wav",
+                "data:audio/ogg" => "ogg",
+                "data:audio/flac" => "flac",
+                _ => anyhow::bail!("Tipo incompatible"),
+            };
             format!("media/{}.{}", stamp(), ext)
         };
         ensure!(valid_file(&key), "Formato de archivo no admitido");
@@ -175,10 +184,12 @@ impl Store {
     pub fn embed(&self, key: &str) -> Result<String> {
         ensure!(valid_file(key), "Referencia de archivo no válida");
         let ext = key.rsplit('.').next().unwrap();
-        let mime = if key.starts_with("blobs/") {
-            "image"
-        } else {
-            "video"
+        let (mime, ext) = match ext {
+            "mp3" => ("audio", "mpeg"),
+            "m4a" => ("audio", "mp4"),
+            "wav" | "ogg" | "flac" => ("audio", ext),
+            "mp4" | "webm" => ("video", ext),
+            _ => ("image", ext),
         };
         let data = fs::read(self.root.join(key))?;
         Ok(format!(
@@ -481,6 +492,28 @@ mod tests {
             .any(|entry| fs::read(entry.path()).unwrap() == b"damaged"));
         Ok(())
     }
+    #[test]
+    fn audio_round_trips_through_portable_exports() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let store = Store::new(temp.path().into(), temp.path().into())?;
+        for mime in [
+            "audio/mpeg",
+            "audio/mp4",
+            "audio/wav",
+            "audio/ogg",
+            "audio/flac",
+            "video/mp4",
+            "video/webm",
+        ] {
+            let src = format!("data:{mime};base64,YWJj");
+            let path = store.put(&src)?;
+            assert!(valid_file(&path));
+            assert_eq!(store.embed(&path)?, src);
+        }
+        assert!(store.put("data:audio/exe;base64,YWJj").is_err());
+        Ok(())
+    }
+
     #[test]
     fn media_references_are_scoped() {
         assert!(!valid_file("blobs/../../example.png"));

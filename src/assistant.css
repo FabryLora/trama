@@ -60,6 +60,20 @@
 .plan-preview li+li {margin-top:4px}
 .plan-colors {display:flex;margin-top:8px}
 .plan-colors i {flex:1;height:25px}
+.plan-scopes {display:flex;gap:3px;background:var(--canvas);padding:4px;border-radius:9px;flex-wrap:wrap}
+.plan-scopes button {flex:1;min-height:32px;border-radius:6px;color:var(--muted);font-size:12px;font-weight:740;padding:4px 8px}
+.plan-scopes button[aria-pressed=true]{color:var(--accent);background:var(--surface);box-shadow:var(--shadow);opacity:1}
+.plan-scopes button:not(:disabled):hover{color:var(--ink)}
+.plan-context {overflow-wrap:anywhere;font-size:12px;color:var(--muted);line-height:1.5;margin-top:-7px}
+.plan-columns:has(section:only-child){grid-template-columns:minmax(0,1fr)}
+.plan-columns section{--section-color:var(--accent)}
+.plan-columns section:nth-child(2){--section-color:#5fae97}
+.plan-columns section:nth-child(3){--section-color:#9d8bdc}
+.plan-columns summary {font-size:12px;cursor:pointer;color:var(--muted);margin-top:12px}
+.plan-grid {font-size:12px}
+.plan-grid table{min-width:230px}
+.plan-preview header{flex-wrap:wrap}
+.planner:has(.plan-scopes) .plan-preview{max-height:clamp(165px,calc(92vh / var(--ui-scale) - 485px),470px)}
 @container (width < 720px) {.plan-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (width < 550px) {
   .plan-columns,.plan-columns:has(section:nth-child(2):last-child){grid-template-columns:minmax(0,1fr)}

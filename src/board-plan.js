@@ -1,10 +1,23 @@
+import { grid, question } from './data-cards.js';
 import { color, uid, validDate, webUrl } from './model.js';
 
 const accents = ['#E08D68', '#55AD99', '#9D8BDC', '#DBB455', '#609FCE', '#D47D9A'];
 const text = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 
-function cardContent(type, items, request) {
+export function cardContent(type, items, request) {
   switch (type) {
+    case 'tabla':
+      return { type: 'table', rows: grid(items.map(row => row.split('|').map(s => s.trim()))) };
+    case 'formulario': {
+      const kinds = new Map([['texto','text'], ['fecha','date'], ['párrafo','long'], ['parrafo','long'],
+        ['número','number'], ['numero','number'], ['casilla','checkbox']]);
+      const questions = items.map(item => {
+        const [kind,...label] = item.split('|');
+        return question(label.join('|').trim() || item, kinds.get(kind.trim().toLowerCase()));
+      });
+      return { type: 'form', questions, responses: [] };
+    }
+    case 'audio': return { type: 'audio', src: '' };
     case 'tareas':
       return { type: 'tasks', tasks: items.map(item => ({ text: item.slice(0, 220), done: false })) };
     case 'ficha': {
@@ -52,7 +65,7 @@ export function boardFromPlan(plan, request) {
     for (const raw of section.cards.slice(0, 6)) {
       if (!Array.isArray(raw?.items)) continue;
       const items = raw.items.slice(0, 10).map(item => text(item, 800)).filter(Boolean);
-      if (!items.length) continue;
+      if (!items.length && raw.type !== 'audio') continue;
       const content = cardContent(raw.type, items, request);
       if (!content) continue;
       const card = { id: uid(), title: text(raw.title, 160), width: 320, x: 0, y: 0, topLine, ...content };
@@ -71,11 +84,12 @@ export function boardFromPlan(plan, request) {
 export function arrangePlan(board, heights) {
   const cards = new Map(board.cards.map(card => [card.id, card]));
   const columns = Array(Math.min(3, board.frames.length)).fill(0);
+  const stride = Math.max(320, ...board.cards.map(c => c.width)) + 60;
   for (const frame of board.frames) {
     const column = columns.indexOf(Math.min(...columns));
     for (const id of frame.members) {
       const card = cards.get(id);
-      card.x = column * 380;
+      card.x = column * stride;
       card.y = columns[column];
       columns[column] += Math.ceil(heights.get(id) || 180) + 24;
     }

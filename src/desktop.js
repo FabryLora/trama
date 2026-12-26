@@ -45,7 +45,7 @@
     },
     mediaURL,
     storeImage: put,
-    importVideo: put,
+    importMedia: put,
     embed: src => call('embed', { src }),
     async imageSource(file) {
       if (file.tramaSource) return file.tramaSource;
@@ -75,7 +75,7 @@
       const selected = await call('pick', { kind, multiple });
       const result = [];
       for (const item of selected) {
-        if (item.video) { result.push(item); continue; }
+        if (item.media) { result.push(item); continue; }
         const response = await fetch(convertFileSrc(item.source.path));
         if (!response.ok) throw new Error('No se pudo abrir la imagen seleccionada.');
         const file = new File([await response.blob()], item.name, { type: item.mime });
@@ -84,13 +84,14 @@
       }
       return result;
     },
-    async storeVideo(file) {
-      const name = crypto.randomUUID() + (file.name.toLowerCase().endsWith('.webm') ? '.webm' : '.mp4');
+    async storeMedia(file) {
+      const extension = file.name.split('.').pop().toLowerCase();
+      const name = crypto.randomUUID() + '.' + (extension === 'm4v' ? 'mp4' : extension);
       const size = 2 * 1024 * 1024;
       for (let i = 0; i < file.size; i += size) {
-        const headers = { 'x-trama-video': name };
+        const headers = { 'x-trama-media': name };
         if (i + size >= file.size) headers['x-trama-final'] = '1';
-        await invoke('video_chunk', await file.slice(i, i + size).arrayBuffer(), { headers });
+        await invoke('media_chunk', await file.slice(i, i + size).arrayBuffer(), { headers });
       }
       return 'media/' + name;
     },

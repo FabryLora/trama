@@ -1,3 +1,4 @@
+import { rowLimit, columnLimit, questionLimit, questionTypes, responseLimit } from './data-cards.js';
 import { titleFonts } from './note-text.js';
 import { mediaURL } from './media.js';
 import { playerMarkup } from './sprite-player.js';
@@ -176,6 +177,53 @@ function taskCard(card, title) {
     <button class="task-add card-read-only" type="button" data-action="add-task">${icon('plus')} Añadir tarea</button>
     ${taskForm()}
   </div>`;
+}
+
+function tableCard(card, title) {
+  const width = card.rows[0].length;
+  const lines = card.rows.map((row, r) => {
+    const tag = r ? 'td' : 'th';
+    return `<tr>${row.map((value, c) => `<${tag}>
+      <span class="card-read-only">${html(value) || ' '}</span>
+      <textarea class="card-edit-only" maxlength="500" rows="1" data-inline-field="cell" data-row="${r}" data-col="${c}"
+        aria-label="${r ? 'Fila ' + r : 'Encabezado'}, columna ${c + 1}">${html(value).replace(/^\n/, '\n\n')}</textarea>
+      ${!r && width > 1 ? `<button class="inline-icon card-edit-only" data-action="remove-column" data-index="${c}" title="Eliminar columna ${c+1}">${icon('close')}</button>` : ''}
+    </${tag}>`).join('')}
+    ${card.rows.length > 2 ? `<td class="card-edit-only row-tools">${r ? `<button class="inline-icon" data-action="remove-row" data-index="${r}" title="Eliminar fila ${r}">${icon('close')}</button>` : ''}</td>` : ''}</tr>`;
+  }).join('');
+  return `<div class="card-inner">${inlineTitle(card, title)}
+    <div class="grid-scroll"><table style="min-width:${width * 86}px"><tbody>${lines}</tbody></table></div>
+    <div class="data-actions card-edit-only">
+      ${card.rows.length <= rowLimit ? `<button class="task-add" data-action="add-row">${icon('plus')} Fila</button>` : ''}
+      ${width < columnLimit ? `<button class="task-add" data-action="add-column">${icon('plus')} Columna</button>` : ''}
+    </div></div>`;
+}
+
+function formCard(card, title) {
+  const lines = card.questions.map(({label, kind, answer}, i) => {
+    const attrs = `data-inline-field="answer" data-inline-index="${i}" aria-label="${html(label || 'Respuesta ' + (i+1))}"`;
+    const control = kind === 'long'
+      ? `<textarea class="inline-input" ${attrs} rows="2" maxlength="1000" placeholder="Tu respuesta">${html(answer).replace(/^\n/, '\n\n')}</textarea>`
+      : kind === 'checkbox'
+        ? `<input type="checkbox" ${attrs} ${answer ? 'checked' : ''}>`
+        : `<input class="inline-input" type="${kind}" ${attrs} value="${html(answer)}" maxlength="1000" step="any" placeholder="Tu respuesta">`;
+    return `<div class="question">
+      <label><span>${html(label || 'Pregunta ' + (i+1))}</span>${control}</label>
+      <div class="question-edit">
+        ${inlineInput('label', label, 'Pregunta', 180, i)}
+        <select class="inline-input" aria-label="Tipo de respuesta" data-inline-field="kind" data-inline-index="${i}">
+        ${Object.entries(questionTypes).map(([id,name]) => `<option value="${id}" ${kind===id?'selected':''}>${name}</option>`).join('')}</select>
+        <button class="inline-icon" data-action="remove-question" data-index="${i}" title="Eliminar pregunta">${icon('close')}</button>
+      </div></div>`;
+  }).join('');
+  return `<div class="card-inner">${inlineTitle(card, title)}
+    <button class="task-add card-edit-only" data-action="design-form">${icon('edit')}<span>Editar preguntas</span></button>
+    <div class="question-list">${lines}</div>
+    ${card.questions.length < questionLimit ? `<button class="task-add add-question" data-action="add-question">${icon('plus')} Añadir pregunta</button>` : ''}
+    <div class="data-actions">
+      ${card.questions.length && card.responses.length < responseLimit ? '<button class="button button-primary" data-action="submit-form">Guardar respuesta</button>' : ''}
+      <button class="task-add" data-action="form-results">Respuestas (${card.responses.length})</button>
+    </div></div>`;
 }
 
 function sheetCard(card, title) {
@@ -405,6 +453,19 @@ export function renderCard(card, boards, selected, grouped, reference, locked = 
       break;
     case 'ai-image':
       body = aiImageCard(card, title);
+      break;
+    case 'table':
+      body = tableCard(card, title);
+      break;
+    case 'form':
+      body = formCard(card, title);
+      break;
+    case 'audio':
+      body = `<div class="card-inner">${inlineTitle(card, title)}
+        ${card.src ? `<audio controls preload="metadata" src="${html(mediaURL(card.src))}" aria-label="${html(title)}"></audio>
+        <p class="audio-error" hidden>No se pudo reproducir el archivo.</p>` : ''}
+        <button class="task-add ${card.src ? 'card-edit-only' : ''}" data-action="replace-audio">${icon('audio')} ${card.src ? 'Cambiar audio' : 'Adjuntar audio'}</button>
+      </div>`;
       break;
     case 'video':
       body = `<div class="video-player">

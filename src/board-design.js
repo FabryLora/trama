@@ -25,13 +25,26 @@ export function levelControls(board, card) {
     <button class="level-heading" data-action="board-design" title="Configurar colores y valores iniciales">${icon('palette')} Jerarquía de color ${icon('edit')}</button>
     ${paintKeys.map(field => {
       const id = card?.[field + 'Level'];
-      return `<label>${labels[field]}<span style="--level-color:${color(card?.[field]) || 'transparent'}">
-        <select data-level="${field}" aria-label="Nivel de ${labels[field]}">
-          ${option('', card ? 'Sin nivel' : 'Sin cambios', id)}${levelOptions(levels, id)}
-          ${card ? '' : option('clear', 'Quitar nivel', null)}
-        </select></span></label>`;
+      const index = levels.findIndex(l => l.id === id);
+      const name = index < 0 ? (card ? 'Sin nivel' : 'Sin cambios') : (index + 1) + ' · ' + levels[index].name;
+      return `<label>${labels[field]}<button class="level-choice" data-action="level-menu" data-level="${field}" aria-haspopup="menu">
+        <i style="background:${color(card?.[field]) || 'transparent'}"></i><span>${html(name)}</span>${icon('chevron-down')}
+      </button></label>`;
     }).join('')}
   </div>`;
+}
+
+export function levelMenu(board, field, card) {
+  const levels = board.design.levels;
+  return [...levels, null].map((level, i) => {
+    const selected = Boolean(card && (card[field+'Level'] || '') === (level?.id || ''));
+    return `<button role="menuitemradio" aria-checked="${selected}" class="menu-item level-item"
+      data-action="apply-level" data-level="${field}" data-index="${i}">
+      <i style="background:${level?.color || 'transparent'}"></i>
+      <span>${level ? html((i+1) + ' · ' + level.name) : 'Quitar nivel'}</span>
+      ${selected ? icon('check') : ''}
+    </button>`;
+  }).join('');
 }
 
 function levelRow(level, index, count) {

@@ -188,8 +188,11 @@ pub fn open_folder(path: &Path) -> Result<Value> {
 
 pub fn pick(win: &WebviewWindow, store: &Store, data: &Value) -> Result<Value> {
     let video = data["kind"] == "video";
+    let audio = data["kind"] == "audio";
     let exts: &[&str] = if video {
         &["mp4", "m4v", "webm"]
+    } else if audio {
+        &["mp3", "m4a", "wav", "ogg", "flac"]
     } else if data["kind"] == "icon" {
         &[
             "png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "ico", "svg",
@@ -199,9 +202,16 @@ pub fn pick(win: &WebviewWindow, store: &Store, data: &Value) -> Result<Value> {
     } else {
         &["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif"]
     };
-    let dialog = rfd::FileDialog::new()
-        .set_parent(win)
-        .add_filter(if video { "Videos" } else { "Imágenes" }, exts);
+    let dialog = rfd::FileDialog::new().set_parent(win).add_filter(
+        if video {
+            "Videos"
+        } else if audio {
+            "Audio"
+        } else {
+            "Imágenes"
+        },
+        exts,
+    );
     let files = if data["multiple"] == true {
         dialog.pick_files().unwrap_or_default()
     } else {
@@ -215,16 +225,16 @@ pub fn pick(win: &WebviewWindow, store: &Store, data: &Value) -> Result<Value> {
             .file_name()
             .context("Nombre de archivo no válido")?
             .to_string_lossy();
-        if video {
+        if video || audio {
             let id = format!(
                 "media/{}.{}",
                 stamp(),
-                if suffix == "webm" { "webm" } else { "mp4" }
+                if suffix == "m4v" { "mp4" } else { &suffix }
             );
             let tmp = tempfile::NamedTempFile::new_in(store.root.join("media"))?;
             fs::copy(path.as_path(), tmp.path())?;
             tmp.persist_noclobber(store.root.join(&id))?;
-            out.push(json!({"name":name,"video":id}));
+            out.push(json!({"name":name,"media":id}));
         } else {
             ensure!(
                 fs::metadata(&path)?.len() <= 30 * 1024 * 1024,

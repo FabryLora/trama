@@ -1,4 +1,5 @@
 import { referencesIn } from './references.js';
+import { grid, normalizeForm, validAudio } from './data-cards.js';
 import { localImage } from './media.js';
 import { spriteSettings } from './sprite-cuts.js';
 import { sanitizeNoteHTML, titleFonts } from './note-text.js';
@@ -17,6 +18,7 @@ export const noteTones = ['sand', 'clay', 'olive', 'white'];
 export const cardLabels = {
   spritesheet: 'Spritesheet', note: 'Nota', tasks: 'Lista de tareas', image: 'Imagen', carousel: 'Carrusel', video: 'Video', link: 'Enlace',
   palette: 'Paleta de colores', heading: 'Encabezado', board: 'Subtablero',
+  table: 'Tabla', form: 'Formulario', audio: 'Audio',
   'ai-image': 'Imagen con IA', sheet: 'Ficha', deadline: 'Fecha de entrega', code: 'Código',
 };
 
@@ -258,6 +260,15 @@ function normalizeCard(raw, local) {
       c.title = c.title.trim();
       if (c.title && raw.titleHtml) c.titleHtml = sanitizeNoteHTML(raw.titleHtml);
       if (raw.bodyHtml) c.bodyHtml = sanitizeNoteHTML(raw.bodyHtml);
+      break;
+    case 'table':
+      c.rows = grid(raw.rows);
+      break;
+    case 'form':
+      Object.assign(c, normalizeForm(raw));
+      break;
+    case 'audio':
+      c.src = validAudio(raw.src, local);
       break;
     case 'sheet':
       c.fields = (Array.isArray(raw.fields) ? raw.fields.slice(0, fieldLimit) : []).map((item) => ({

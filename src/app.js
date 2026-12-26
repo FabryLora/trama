@@ -1,4 +1,7 @@
 import { copyReferences, mapReferences, referenceIndex, referencesIn } from './references.js';
+import { audioTypes, rowLimit, columnLimit, question, questionLimit, questionTypes, submitAnswers } from './data-cards.js';
+import { alignment, showGuides } from './alignment.js';
+import { positionChanges } from './board-edit.js';
 import { openAssistant } from './assistant.js';
 import { arrangePlan } from './board-plan.js';
 import { canvasMap } from './minimap.js';
@@ -15,7 +18,7 @@ import { animate, motionEnabled } from './motion.js';
 import { openViewer } from './viewer.js';
 import { bindIconPicker, iconPickerMarkup } from './board-icons.js';
 import { archive, insertTemplate, restore, saveTemplate, tidyFrames, visibleBoard } from './collections.js';
-import { editDesign, fontOptions, levelControls } from './board-design.js';
+import { editDesign, fontOptions, levelControls, levelMenu } from './board-design.js';
 import { applyDefaults, applyDesign, paintKeys, setLevel, syncLevels, textSizes, normalizeFrames, activeImage, ancestors, boardLimit, canvasCoordinate, cardLabels, cardLimit, cardSize, cloneSelection, color, combineImages, replaceGroup, connectionStyle, descendants, fieldLimit, localDay, makeCarousel, normalizePreview, pruneConnections, seed, stateFromJSON, syncTaskCompletion, taskLimit, uid, validDate, webUrl } from './model.js';
 import { boardIcon, breadcrumbs, calendarInfo, cardTitle, colorContrast, emptyBoard, escapeHTML as html, linkContent, linkDomain, overview, pendingItems, referenceBadge, renderCard, sidebar, typeLabel } from './views.js';
 import { drawConnectionDraft, renderConnectionLayer, updateConnectionAppearance, updateConnectionPaths } from './connections.js';
@@ -93,6 +96,7 @@ const maxBackupSize = 128 * 1024 * 1024;
 const acceptedMedia = {
   image: 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,.gif',
   spritesheet: 'image/png,image/webp,image/jpeg,image/bmp,image/avif',
+  audio: '.mp3,.wav,.ogg,.m4a,.flac',
   video: '.mp4,.m4v,.webm',
 };
 const videoTypes = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm' };
@@ -102,6 +106,13 @@ const defaultHeadingColor = '#B45C44';
 const insertableCards = {
   note: { label: 'Nota', action: 'add-note', icon: 'note', initial: { title: '', body: '', tone: 'sand' } },
   tasks: { label: 'Tareas', action: 'add-tasks', icon: 'tasks', initial: { title: 'Lista de tareas', tasks: [] } },
+  table: { label: 'Tabla', action: 'add-table', icon: 'table', width: 390, initial: {
+    title: 'Nueva tabla', rows: [['Nombre', 'Cantidad', 'Detalle'], ['', '', ''], ['', '', ''], ['', '', '']],
+  } },
+  form: { label: 'Formulario', action: 'add-form', icon: 'form', width: 340, initial: {
+    title: 'Nuevo formulario', questions: [question('Nombre'), question('Comentarios', 'long')], responses: [],
+  } },
+  audio: { label: 'Audio', action: 'add-audio', icon: 'audio', width: 320, height: 130 },
   sheet: { label: 'Ficha', action: 'add-sheet', icon: 'sheet', initial: { title: 'Nueva ficha', fields: [
     { name: '', value: '' }, { name: '', value: '' }, { name: '', value: '' },
   ] } },
@@ -240,6 +251,7 @@ function setCardSelected(id, selected) {
   const element = cardElement(id);
   if (!element) return;
   element.classList.toggle('is-selected', selected);
+  if (!selected && element.classList.contains('designing')) designForm(element, false);
   if (!selected) element.querySelector('.found-task')?.classList.remove('found-task');
   for (const field of element.querySelectorAll('[data-note-field]')) {
     field.contentEditable = String(selected);
@@ -1167,7 +1179,7 @@ function stepZoom(direction) {
 // Empty shells keep geometry for wires, marquee and zoom without retaining
 // offscreen editors, decoded images, video decoders or canvas backing stores.
 const measured = new Map();
-const pausedVideos = new Map();
+const pausedPlayers = new Map();
 let visibilityFrame;
 function visibleArea() {
   const x = viewport.scrollLeft - stage.offsetLeft - panX;
@@ -1194,14 +1206,14 @@ function hydrateCard(el) {
   for (const input of live.querySelectorAll('[data-partial]')) input.indeterminate = true;
   const loading = live.querySelector('.link-loading');
   if (loading && linkJobs.has(card.id)) loading.hidden = false;
-  const video = live.querySelector('video');
-  const resume = pausedVideos.get(card.id);
+  const video = live.querySelector('video,audio');
+  const resume = pausedPlayers.get(card.id);
   if (video && resume) {
     video.currentTime = resume.time;
     video.muted = resume.muted;
     video.volume = resume.volume;
     if (resume.playing) video.play().catch(() => {});
-    pausedVideos.delete(card.id);
+    pausedPlayers.delete(card.id);
   }
 }
 function queueVisibility() {
@@ -1221,9 +1233,9 @@ function queueVisibility() {
       } else if (el.childElementCount && !el.contains(document.activeElement)) {
         measured.set(card.id, el.offsetHeight);
         if (inView(card, area)) return;
-        const video = el.querySelector('video');
+        const video = el.querySelector('video,audio');
         if (video) {
-          pausedVideos.set(card.id, { time: video.currentTime, volume: video.volume, muted: video.muted, playing: !video.paused });
+          pausedPlayers.set(card.id, { time: video.currentTime, volume: video.volume, muted: video.muted, playing: !video.paused });
           video.pause();
         }
         el.outerHTML = shell(card);
@@ -1242,14 +1254,14 @@ viewport.addEventListener('scroll', refreshMap);
 
 function renderStage(boardId, markup) {
   const previous = [...stage.children];
-  const players = [...stage.querySelectorAll('video')];
+  const players = [...stage.querySelectorAll('video,audio')];
   const byCard = new Map(players.map((player) => [player.closest('[data-card]').dataset.card, player]));
   const template = document.createElement('template');
   template.innerHTML = markup;
   const reused = new Set();
   const replacements = [];
   if (boardId === renderedBoardId) {
-    for (const player of template.content.querySelectorAll('video')) {
+    for (const player of template.content.querySelectorAll('video,audio')) {
       const existing = byCard.get(player.closest('[data-card]').dataset.card);
       if (!existing || existing.getAttribute('src') !== player.getAttribute('src')) continue;
       existing.setAttribute('aria-label', player.getAttribute('aria-label'));
@@ -1768,7 +1780,7 @@ function refreshCardText(card) {
   }
   const image = element.querySelector('img');
   if (image && card.type !== 'link') image.alt = title;
-  element.querySelector('video')?.setAttribute('aria-label', title);
+  element.querySelector('video,audio')?.setAttribute('aria-label', title);
   if (card.id === selection) {
     const caption = inspector.querySelector('.inspector-head p');
     if (caption) caption.textContent = title;
@@ -1780,12 +1792,49 @@ function refreshCardText(card) {
   layoutWorld();
 }
 
+function designForm(element, designing) {
+  element.classList.toggle('designing', designing);
+  element.querySelector('[data-action="design-form"] span').textContent = designing ? 'Responder' : 'Editar preguntas';
+  layoutWorld();
+}
+
+function changeQuestions(card, update) {
+  change(update);
+  designForm(cardElement(card.id), true);
+}
+
 function commitCardField(input, final = false) {
   const field = input.dataset.inlineField;
   const card = findCard(input.closest('[data-card]')?.dataset.card);
   if (!card || !field) return;
   const value = input.value.trim();
   const element = cardElement(card.id);
+  if (card.type === 'table' && field === 'cell') {
+    const row = card.rows[input.dataset.row], col = input.dataset.col;
+    if (row[col] !== input.value) recordInlineEdit(input, () => { row[col] = input.value; }, () => {
+      input.previousElementSibling.textContent = input.value || ' ';
+      layoutWorld();
+    });
+    return;
+  }
+  if (card.type === 'form' && ['label','kind','answer'].includes(field)) {
+    const q = card.questions[input.dataset.inlineIndex];
+    const next = input.type === 'checkbox' ? input.checked : input.value.slice(0, 1000);
+    if (!q || q[field] === next) return;
+    if (field === 'kind') {
+      if (Object.hasOwn(questionTypes, next)) changeQuestions(card, () => Object.assign(q, question(q.label, next)));
+      return;
+    }
+    recordInlineEdit(input, () => { q[field] = next; }, () => {
+      if (field === 'label') {
+        const label = input.closest('.question').querySelector('label');
+        label.firstElementChild.textContent = value || 'Pregunta ' + (Number(input.dataset.inlineIndex) + 1);
+        label.lastElementChild.setAttribute('aria-label', label.firstElementChild.textContent);
+      }
+      layoutWorld();
+    });
+    return;
+  }
   if (card.type === 'sheet' && ['name', 'value'].includes(field)) {
     const item = card.fields[input.dataset.inlineIndex];
     if (!item || item[field] === input.value) return;
@@ -1906,7 +1955,7 @@ function commitImageSize(input) {
 }
 
 function insertCard(board, type, values, placement) {
-  const width = 295;
+  const width = insertableCards[type]?.width || 295;
   const card = { id: uid(), type, width, ...squareFrame(type, width), ...(placement ?? nextPosition()), ...values };
   applyDefaults(board, card);
   change(() => { board.cards.push(card); selection = card.id; }, { reveal: !placement });
@@ -1924,7 +1973,7 @@ function createFromTool(type, placement) {
   if (board.cards.length >= cardLimit) return toast('El tablero admite hasta 2000 tarjetas.');
   if (type === 'board' && state.boards.length >= boardLimit) return toast('El espacio admite hasta 300 tableros.');
   if (type === 'carousel') { pickMedia('image', placement, { carousel: true }); return; }
-  if (type === 'image' || type === 'video') { pickMedia(type, placement); return; }
+  if (type === 'image' || type === 'video' || type === 'audio') { pickMedia(type, placement); return; }
   if (type === 'ai-image') {
     const card = insertCard(board, type, structuredClone(insertableCards[type].initial), placement);
     cardElement(card.id)?.querySelector('textarea[name="prompt"]')?.focus({ preventScroll: true });
@@ -1947,7 +1996,8 @@ function createFromTool(type, placement) {
   const values = structuredClone(insertableCards[type].initial);
   if (type === 'deadline') values.date = localDay();
   const card = insertCard(board, type, values, placement);
-  if (type === 'sheet' || type === 'deadline') {
+  if (type === 'form') designForm(cardElement(card.id), true);
+  if (['table','form','sheet','deadline'].includes(type)) {
     openInlineEditor(card, 'title');
     cardElement(card.id).querySelector('[data-inline-field="title"]').select();
   }
@@ -2280,7 +2330,8 @@ function searchableCardText(card, title) {
   const fields = card.fields?.flatMap(({ name, value }) => [name, value]) || [];
   const slides = card.slides?.map(slide => slide.title) || [];
   return [title, card.body, card.url, card.preview?.title, card.preview?.site, card.preview?.description,
-    card.date, card.language, ...fields, ...tasks, ...slides, ...(card.colors || [])].join(' ');
+    card.date, card.language, ...fields, ...tasks, ...slides, ...(card.rows?.flat() || []),
+    ...(card.questions?.map(q => q.label) || []), ...(card.colors || [])].join(' ');
 }
 
 function referenceRow({ board, card }, action) {
@@ -2501,7 +2552,7 @@ function showHelp() {
   const rows = [
     ['Añadir una tarjeta', 'Arrastrar desde la barra'],
     ['Seleccionar varias tarjetas', 'Arrastrar sobre el lienzo'],
-    ['Sumar o quitar tarjetas', 'Mayús + clic'],
+    ['Sumar o quitar tarjetas', 'Ctrl o Mayús + clic'],
     ['Copiar y pegar tarjetas', 'Ctrl + C / Ctrl + V'],
     ['Centrar la tarjeta al 100 %', shortcutName('center')],
     ['Ampliar imagen, carrusel o video', 'Doble clic'],
@@ -2556,26 +2607,26 @@ async function prepareImage(file, mime) {
   }
 }
 
-async function prepareVideo(file, mime) {
-  const player = document.createElement('video');
+async function preparePlayer(file, mime, type) {
+  const player = document.createElement(type);
   player.preload = 'metadata';
-  const preview = file.video ? mediaURL(file.video) : URL.createObjectURL(file.type === mime ? file : file.slice(0, file.size, mime));
+  const preview = file.media ? mediaURL(file.media) : URL.createObjectURL(file.type === mime ? file : file.slice(0, file.size, mime));
   let timeout;
   try {
     await new Promise((resolve, reject) => {
-      const invalidVideo = () => reject(new Error('No se pudo leer el video.'));
-      player.addEventListener('error', invalidVideo, { once: true });
-      player.addEventListener('loadedmetadata', () => player.videoWidth ? resolve() : invalidVideo(), { once: true });
-      timeout = setTimeout(invalidVideo, 10000);
+      const invalidMedia = () => reject(new Error('No se pudo leer el archivo multimedia.'));
+      player.addEventListener('error', invalidMedia, { once: true });
+      player.addEventListener('loadedmetadata', () => type === 'audio' || player.videoWidth ? resolve() : invalidMedia(), { once: true });
+      timeout = setTimeout(invalidMedia, 10000);
       player.src = preview;
     });
   } finally {
     clearTimeout(timeout);
     player.removeAttribute('src');
     player.load();
-    URL.revokeObjectURL(preview);
+    if (!file.media) URL.revokeObjectURL(preview);
   }
-  return { src: file.video || await api.storeVideo(file) };
+  return { src: file.media || await api.storeMedia(file) };
 }
 
 async function spriteEditor(card, file) {
@@ -2613,18 +2664,18 @@ async function addMedia(files, request) {
   let rejected = 0;
   for (const file of request.replaceId ? files.slice(0, 1) : files) {
     const extension = file.name.split('.').pop().toLowerCase();
-    const type = Object.hasOwn(videoTypes, extension) ? 'video' : 'image';
-    const mime = type === 'video' ? videoTypes[extension] : extension === 'gif' ? 'image/gif' : file.type;
+    const type = Object.hasOwn(audioTypes, extension) ? 'audio' : Object.hasOwn(videoTypes, extension) ? 'video' : 'image';
+    const mime = type === 'audio' ? audioTypes[extension] : type === 'video' ? videoTypes[extension] : extension === 'gif' ? 'image/gif' : file.type;
     if ((request.type && request.type !== type) || (type === 'image' && !acceptedMedia.image.split(',').includes(mime))) {
       rejected++;
       continue;
     }
     try {
-      const media = type === 'video' ? await prepareVideo(file, mime) : await prepareImage(file, mime);
+      const media = type === 'image' ? await prepareImage(file, mime) : await preparePlayer(file, mime, type);
       if (type === 'image') await detachImages(media);
       results.push({
         id: uid(), type, title: file.name.replace(/\.[^.]+$/, '').slice(0, 160) || cardLabels[type],
-        ...media, width: 300, frameHeight: 300,
+        ...media, ...(type === 'audio' ? { width: 320, frameHeight: 130 } : { width: 300, frameHeight: 300 }),
       });
     } catch (error) {
       console.warn('No se pudo añadir el archivo multimedia.', error);
@@ -2670,7 +2721,8 @@ async function addMedia(files, request) {
   }
   if (rejected) {
     const formats = request.type === 'image' ? 'imágenes compatibles de hasta 30 MB'
-      : request.type === 'video' ? 'videos MP4 o WebM compatibles' : 'imágenes de hasta 30 MB o videos MP4 y WebM compatibles';
+      : request.type === 'audio' ? 'audio MP3, WAV, M4A, OGG o FLAC compatible'
+      : request.type === 'video' ? 'videos MP4 o WebM compatibles' : 'imágenes de hasta 30 MB, audio o videos MP4 y WebM compatibles';
     toast(`${rejected} ${rejected === 1 ? 'archivo omitido' : 'archivos omitidos'}. Usá ${formats}.`);
   }
 }
@@ -2766,7 +2818,7 @@ async function importBoards() {
     const ids = new Map(imported.boards.map((board) => [board.id, uid()]));
     const cardIds = new Map();
     for (const board of imported.boards) for (const card of board.cards) cardIds.set(card.id, uid());
-    const videos = new Map();
+    const importedMedia = new Map();
     for (const board of imported.boards) {
       if (board.iconImage) board.iconImage = await storeImage(board.iconImage);
       board.id = ids.get(board.id);
@@ -2776,9 +2828,9 @@ async function importBoards() {
         card.id = cardIds.get(card.id);
         if (card.type === 'board') card.boardId = ids.get(card.boardId);
         await detachImages(card);
-        if (card.type === 'video' && card.src.startsWith('data:')) {
-          if (!videos.has(card.src)) videos.set(card.src, await api.importVideo(card.src));
-          card.src = videos.get(card.src);
+        if (['video', 'audio'].includes(card.type) && card.src.startsWith('data:')) {
+          if (!importedMedia.has(card.src)) importedMedia.set(card.src, await api.importMedia(card.src));
+          card.src = importedMedia.get(card.src);
         }
       }
       board.connections = board.connections.map((edge) => ({ ...edge, from: cardIds.get(edge.from), to: cardIds.get(edge.to) }));
@@ -2957,18 +3009,22 @@ function editFrame(button) {
   });
 }
 
-function createPlannedBoard(board) {
-  if (!storageReadable) throw Error('Recuperá el espacio antes de crear un tablero.');
-  if (state.boards.length >= boardLimit) throw Error('El espacio admite hasta 300 tableros.');
+function measurePlan(cards, design) {
   const measure = document.createElement('div');
   measure.style.visibility = 'hidden';
-  measure.innerHTML = board.cards.map(card => renderCard(card, [], false, false)).join('');
+  measure.innerHTML = cards.map(card => renderCard(card, state.boards, false, false, referenceSummary(card.id), false, design)).join('');
   document.body.append(measure);
   try {
-    arrangePlan(board, new Map([...measure.children].map(el => [el.dataset.card, el.offsetHeight])));
+    return new Map([...measure.children].map(el => [el.dataset.card, el.offsetHeight]));
   } finally {
     measure.remove();
   }
+}
+
+function createPlannedBoard(board) {
+  if (!storageReadable) throw Error('Recuperá el espacio antes de crear un tablero.');
+  if (state.boards.length >= boardLimit) throw Error('El espacio admite hasta 300 tableros.');
+  arrangePlan(board, measurePlan(board.cards));
   if (activeBoard()) boardCameras.set(state.active, fitMode ? { fitMode } : captureCamera());
   change(() => {
     state.boards.push(board);
@@ -2983,7 +3039,24 @@ function createPlannedBoard(board) {
 const actions = {
   'ai-board': () => {
     commitTaskDrafts();
-    openAssistant(api, showDialog, createPlannedBoard);
+    const current = activeBoard();
+    const saved = snapshot;
+    const selected = selection ? [selection] : [...groupSelection];
+    openAssistant(api, showDialog, createPlannedBoard, current, selected, proposal => {
+      if (!storageReadable || !current || current !== activeBoard() || saved !== snapshot) {
+        throw Error('El tablero cambió. Volvé a abrir el asistente para actualizarlo.');
+      }
+      const moved = proposal.cards.filter(c => proposal.moved.has(c.id));
+      positionChanges(proposal, measurePlan([...moved,...proposal.additions],current.design));
+      change(() => {
+        current.cards = proposal.cards;
+        current.frames = proposal.frames;
+        groupSelection.clear();
+        selection = selectedConnection = connectingFrom = null;
+      });
+      if (moved.length || proposal.additions.length) fit('all');
+      toast('Cambios aplicados. Deshacé con ' + shortcutName('undo') + '.');
+    });
   },
   'select-frame': editFrame,
   'create-frame': createFrame,
@@ -3071,11 +3144,70 @@ const actions = {
   'center-card': (_button, card) => centerCard(card),
   'zoom-in': () => stepZoom(1),
   'zoom-out': () => stepZoom(-1),
+  'level-menu': button => openPopover(button, levelMenu(activeBoard(), button.dataset.level, findCard(selection))),
+  'apply-level': button => {
+    const cards = groupSelection.size ? selectedCards() : [findCard(selection)].filter(Boolean);
+    const level = activeBoard().design.levels[Number(button.dataset.index)];
+    change(() => {
+      for (const card of cards) setLevel(card, button.dataset.level, level);
+    });
+  },
+  'toggle-snap': () => {
+    const enabled = $('toggle-snap').getAttribute('aria-pressed') !== 'true';
+    $('toggle-snap').setAttribute('aria-pressed',String(enabled));
+    try { localStorage.setItem('trama.snap',String(enabled)); } catch {}
+    toast(enabled ? 'Magnetismo activado. Mantené Alt para mover libremente.' : 'Magnetismo desactivado.');
+  },
   'toggle-map': () => showMap(mapPanel.hidden),
   'saved-views': openViews,
   'zoom-reset': () => smoothZoom(() => setZoom(1)),
   fit: () => smoothZoom(() => fit('all')),
   'add-note': () => createFromTool('note'),
+  'add-table': () => createFromTool('table'),
+  'add-form': () => createFromTool('form'),
+  'add-audio': () => pickMedia('audio'),
+  'replace-audio': (_, card) => pickMedia('audio', null, { replaceId: card.id }),
+  'add-row': (_, card) => {
+    if (card.rows.length > rowLimit) return;
+    change(() => card.rows.push(Array(card.rows[0].length).fill('')));
+    cardElement(card.id).querySelector('tr:last-child textarea').focus();
+  },
+  'add-column': (_, card) => {
+    if (card.rows[0].length >= columnLimit) return;
+    change(() => card.rows.forEach(row => row.push('')));
+    cardElement(card.id).querySelector('th:last-of-type textarea').focus();
+  },
+  'remove-row': (button, card) => {
+    if (card.rows.length > 2) change(() => card.rows.splice(Number(button.dataset.index), 1));
+  },
+  'remove-column': (button, card) => {
+    if (card.rows[0].length > 1) change(() => card.rows.forEach(row => row.splice(Number(button.dataset.index), 1)));
+  },
+  'design-form': (button, card) => {
+    const el = cardElement(card.id);
+    designForm(el, !el.classList.contains('designing'));
+  },
+  'add-question': (_, card) => {
+    if (card.questions.length >= questionLimit) return;
+    changeQuestions(card, () => card.questions.push(question()));
+    cardElement(card.id).querySelector('.question:last-child input[data-inline-field="label"]').focus();
+  },
+  'remove-question': (button, card) => {
+    changeQuestions(card, () => card.questions.splice(Number(button.dataset.index), 1));
+  },
+  'submit-form': (_, card) => {
+    const invalid = cardElement(card.id).querySelector('input:invalid');
+    if (invalid) return invalid.reportValidity();
+    let saved;
+    change(() => { saved = submitAnswers(card); });
+    toast(saved ? 'Respuesta guardada en la tarjeta.' : 'Completá al menos una respuesta.');
+  },
+  'form-results': (_, card) => {
+    showDialog('Respuestas · ' + card.title, card.responses.length ? card.responses.map((row, i) =>
+      `<details class="response" ${i === card.responses.length - 1 ? 'open' : ''}><summary>Respuesta ${i+1}</summary>
+        ${row.map(q => `<p><b>${html(q.label)}</b><br>${html(q.value) || '—'}</p>`).join('')}</details>`).reverse().join('')
+      : '<p>Todavía no hay respuestas guardadas en esta tarjeta.</p>');
+  },
   'add-sheet': () => createFromTool('sheet'),
   'add-deadline': () => createFromTool('deadline'),
   'add-code': () => createFromTool('code'),
@@ -3189,7 +3321,7 @@ const actions = {
     });
   },
   'board-menu': (button) => openMenu(button, [
-    entry('ai-board', 'Crear tablero con IA', 'spark'),
+    entry('ai-board', 'Asistente local', 'spark'),
     ...(activeBoard() ? [entry('board-design', 'Estilo del tablero', 'palette')] : []),
     ...(activeBoard() ? [entry('edit-board', 'Editar tablero', 'edit'), entry('new-subboard', 'Nuevo subtablero', 'folder'), null] : []),
     ...(activeBoard() ? [entry('saved-views', 'Vistas guardadas', 'bookmark')] : []),
@@ -3289,8 +3421,8 @@ const actions = {
 
 for (const item of document.querySelectorAll('[data-icon]')) item.innerHTML = icon(item.dataset.icon);
 const toolSections = [
-  ['Organizar', ['note', 'tasks', 'sheet', 'deadline']],
-  ['Referencias', ['image', 'carousel', 'video', 'spritesheet', 'ai-image', 'link']],
+  ['Organizar', ['note', 'tasks', 'table', 'form', 'sheet', 'deadline']],
+  ['Referencias', ['image', 'carousel', 'video', 'audio', 'spritesheet', 'ai-image', 'link']],
   ['Recursos', ['palette', 'code', 'heading', 'board']],
 ];
 cardTools.innerHTML = toolSections.map(([section, types]) => `
@@ -3311,7 +3443,7 @@ document.addEventListener('click', (event) => {
   }
   const action = button.dataset.action;
   const id = button.dataset.cardTarget || button.closest('[data-card]')?.dataset.card || (inspector.contains(button) ? selection : null);
-  if (!['board-menu', 'add-menu', 'accessibility', 'ui-scale', 'color-picker', 'pick-color'].includes(action)) closeMenu();
+  if (!['board-menu', 'level-menu', 'add-menu', 'accessibility', 'ui-scale', 'color-picker', 'pick-color'].includes(action)) closeMenu();
   actions[action]?.(button, findCard(id));
 });
 
@@ -3338,16 +3470,6 @@ inspector.addEventListener('input', (event) => editConnectionField(event.target,
 
 inspector.addEventListener('change', (event) => {
   const input = event.target;
-  if (paintKeys.includes(input.dataset.level)) {
-    const cards = groupSelection.size ? selectedCards() : [findCard(selection)].filter(Boolean);
-    if (!input.value && groupSelection.size) return;
-    const level = activeBoard().design.levels.find(item => item.id === input.value);
-    if (!cards.length || (!level && input.value && input.value !== 'clear')) return;
-    change(() => {
-      for (const card of cards) setLevel(card, input.dataset.level, level);
-    });
-    return;
-  }
   if (input.hasAttribute('data-card-font')) {
     const card = findCard(selection);
     if (!card) return;
@@ -3460,7 +3582,7 @@ window.addEventListener('blur', () => { pastePointer = null; });
 
 function cardClipboardAllowed(event) {
   if (!activeBoard() || document.querySelector('dialog[open]') || event.defaultPrevented ||
-      event.target.closest?.('input,textarea,select,video') || !getSelection().isCollapsed) return false;
+      event.target.closest?.('input,textarea,select,video,audio') || !getSelection().isCollapsed) return false;
   return !event.target.isContentEditable || Boolean(noteField(event.target));
 }
 document.addEventListener('copy', event => {
@@ -3636,7 +3758,7 @@ stage.addEventListener('focusin', (event) => {
 });
 
 stage.addEventListener('dblclick', (event) => {
-  if (event.target.closest('button,input,textarea,label')) return;
+  if (event.target.closest('button,input,textarea,label,select,audio')) return;
   const card = findCard(event.target.closest('[data-card]')?.dataset.card);
   if (card?.type === 'spritesheet' && card.src) void spriteEditor(card);
   else if (canEnlarge(card)) { event.preventDefault(); viewMedia(card); }
@@ -3645,7 +3767,7 @@ stage.addEventListener('dblclick', (event) => {
 });
 
 stage.addEventListener('error', (event) => {
-  if (event.target instanceof HTMLVideoElement) event.target.nextElementSibling.hidden = false;
+  if (event.target instanceof HTMLMediaElement) event.target.nextElementSibling.hidden = false;
 }, true);
 
 stage.addEventListener('contextmenu', (event) => {
@@ -3699,9 +3821,24 @@ function marqueePreview(current, position) {
   });
 }
 
-function movePreview(current, position) {
-  const dx = position.x - current.point.x;
-  const dy = position.y - current.point.y;
+function dragAlignment(current, placement) {
+  const moving = new Set(current?.members.map(m => m.card.id));
+  const rect = el => ({ x:el.offsetLeft, y:el.offsetTop, width:el.offsetWidth, height:el.offsetHeight });
+  const targets = [...stage.querySelectorAll('.card:not([data-sleeping])')]
+    .filter(el => !moving.has(el.dataset.card)).map(rect);
+  const boxes = placement ? [placement] : current.frameElement ? [rect(current.frameElement)] : current.members.map(m => rect(m.el));
+  return alignment(boxes,targets);
+}
+
+function movePreview(current, position, free) {
+  let dx = position.x - current.point.x;
+  let dy = position.y - current.point.y;
+  if ($('toggle-snap').getAttribute('aria-pressed') === 'true') current.align ??= dragAlignment(current);
+  if (!free && current.align) {
+    const result = current.align(dx,dy,zoom);
+    showGuides(stage,result,zoom);
+    ({ dx, dy } = result);
+  } else showGuides(stage);
   const edgeX = dx < 0 ? current.minX : current.maxX;
   const edgeY = dy < 0 ? current.minY : current.maxY;
   current.end = { dx: canvasCoordinate(edgeX + dx) - edgeX, dy: canvasCoordinate(edgeY + dy) - edgeY };
@@ -3732,7 +3869,9 @@ viewport.addEventListener('pointerdown', (event) => {
     return;
   }
   if (el?.inert) return;
-  if (card && event.shiftKey && !connectingFrom && !event.target.closest('input,textarea,button,label,video,[contenteditable="true"]')) {
+  if (card && (event.ctrlKey || event.shiftKey) && !connectingFrom &&
+      !event.target.closest('input,textarea,button,label,select,video,audio,a') &&
+      (event.ctrlKey || !noteField(event.target))) {
     event.preventDefault();
     const ids = new Set(selection ? [selection] : groupSelection);
     if (ids.has(card.id)) ids.delete(card.id);
@@ -3762,7 +3901,7 @@ viewport.addEventListener('pointerdown', (event) => {
     interaction = { ...start, mode: handle.dataset.handle, width: el.offsetWidth, height: el.offsetHeight };
     viewport.classList.add(interaction.mode === 'connect' ? 'is-connecting' : 'is-resizing');
     viewport.setPointerCapture(event.pointerId);
-  } else if (event.target.closest('.connection,button,input,textarea,label,summary,video') || (connectingFrom && card)
+  } else if (event.target.closest('.connection,button,input,textarea,select,label,summary,video,audio') || (connectingFrom && card)
     || (card?.id === selection && noteField(event.target))) {
     return;
   } else if (card) {
@@ -3800,7 +3939,7 @@ viewport.addEventListener('click', (event) => {
   }
   const target = event.target.closest('[data-card]')?.dataset.card;
   if (!connectingFrom) {
-    if (target && event.target.closest('video') && target !== selection) select(target);
+    if (target && event.target.closest('video,audio,[data-inline-field="answer"]') && target !== selection) select(target);
     if (target && target === selection && findCard(target)?.type === 'note' && !event.target.closest('button')) {
       const field = noteField(event.target);
       if (!field && !noteField(document.activeElement)) focusNote(target);
@@ -3866,13 +4005,14 @@ document.addEventListener('pointermove', (event) => {
       .find(el => el.classList.contains('card-spritesheet') && stage.contains(el));
     highlightSheet(current.sheetTarget);
   }
-  movePreview(current, position);
+  movePreview(current, position, event.altKey || current.sheetTarget);
 });
 
 function endInteraction(event, redraw = true) {
   if (!interaction || interaction.id !== event.pointerId) return;
   const current = interaction;
   interaction = null;
+  if (current.align) showGuides(stage);
   if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
   viewport.classList.remove('panning', 'is-resizing', 'is-connecting', 'is-selecting');
   if (connectingFrom) viewport.classList.add('is-connecting');
@@ -3985,16 +4125,32 @@ cardTools.addEventListener('dragstart', (event) => {
   event.dataTransfer.setData(cardDragType, button.dataset.insert);
 });
 
+let toolAlignment;
 function finishToolDrag() {
+  toolAlignment = null;
+  showGuides(stage);
   draggedTool?.classList.remove('is-drag-source');
   draggedTool = null;
   placementPreview.hidden = true;
 }
 
+function toolPosition(event, tool) {
+  const position = pointInStage(event);
+  if ($('toggle-snap').getAttribute('aria-pressed') !== 'true' || event.altKey) {
+    showGuides(stage);
+    return position;
+  }
+  const width = tool.width ?? 295;
+  toolAlignment ??= dragAlignment(null, {x:0, y:0, width, height:tool.height ?? width});
+  const result = toolAlignment(position.x,position.y,zoom);
+  showGuides(stage,result,zoom);
+  return { x:canvasCoordinate(result.dx), y:canvasCoordinate(result.dy) };
+}
+
 function showPlacement(event) {
   const type = draggedTool.dataset.insert;
   const tool = insertableCards[type];
-  const position = pointInStage(event);
+  const position = toolPosition(event,tool);
   if (placementPreview.dataset.type !== type) {
     placementPreview.innerHTML = `${icon(tool.icon)}<span>${tool.label}</span>`;
     placementPreview.dataset.type = type;
@@ -4020,12 +4176,12 @@ viewport.addEventListener('dragover', (event) => {
   if (!isFileDrop(event)) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'copy';
-  const carousel = event.target.closest('.card-carousel') && ![...event.dataTransfer.items].some(item => item.type.startsWith('video/'));
+  const carousel = event.target.closest('.card-carousel') && ![...event.dataTransfer.items].some(item => /^(video|audio)\//.test(item.type));
   const sheet = sheetAt(event);
   highlightSheet(sheet);
   dropIndicator.querySelector('.drop-message').textContent = sheet
     ? 'Soltá una hoja para editar el corte' : carousel
-    ? 'Soltá las imágenes para añadirlas al carrusel' : 'Soltá las imágenes o los videos para añadirlos';
+    ? 'Soltá las imágenes para añadirlas al carrusel' : 'Soltá imágenes, videos o audios para añadirlos';
   dropIndicator.hidden = false;
 });
 
@@ -4033,6 +4189,7 @@ viewport.addEventListener('dragleave', (event) => {
   if (viewport.contains(event.relatedTarget)) return;
   highlightSheet(null);
   dropIndicator.hidden = true;
+  showGuides(stage);
   placementPreview.hidden = true;
 });
 
@@ -4042,7 +4199,7 @@ viewport.addEventListener('drop', (event) => {
   if (draggedTool && event.dataTransfer?.types.includes(cardDragType)) {
     event.preventDefault();
     const type = draggedTool.dataset.insert;
-    const position = pointInStage(event);
+    const position = toolPosition(event,insertableCards[type]);
     finishToolDrag();
     fitMode = null;
     createFromTool(type, position);
@@ -4061,7 +4218,7 @@ viewport.addEventListener('drop', (event) => {
     return;
   }
   const carousel = event.target.closest('.card-carousel');
-  const append = carousel && files.every(file => !file.type.startsWith('video/'));
+  const append = carousel && files.every(file => !/^(video|audio)\//.test(file.type) && !Object.hasOwn(audioTypes, file.name.split('.').pop().toLowerCase()));
   void trackTransfer(addMedia(files, { boardId: board.id, ...pointInStage(event), placed: true,
     ...(append ? { type: 'image', appendId: carousel.dataset.card } : {}) }));
 });
@@ -4072,7 +4229,7 @@ document.addEventListener('drop', (event) => { if (isFileDrop(event)) event.prev
 document.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   const command = shortcut(event);
-  if (event.key === 'Shift' && !event.target.closest('input,textarea,[contenteditable="true"]')) {
+  if (['Shift','Control'].includes(event.key) && !event.target.closest('input,textarea,[contenteditable="true"]')) {
     inspector.classList.add('extend-selection');
   }
   if (!popover.hidden) {
@@ -4087,7 +4244,7 @@ document.addEventListener('keydown', (event) => {
     if (key === 'tab' && popover.getAttribute('role') === 'menu') closeMenu(true);
   }
   if (document.querySelector('dialog[open]')) return;
-  const editing = event.target.closest('input, textarea, select, video, [contenteditable="true"]');
+  const editing = event.target.closest('input, textarea, select, video, audio, [contenteditable="true"]');
   if (editing && !(event.ctrlKey || event.metaKey || event.altKey || /^f\d+$/.test(key))) return;
   if (command === 'referenceBack' && referenceHistory.length) {
     event.preventDefault();
@@ -4201,7 +4358,7 @@ function releaseSpace() {
 }
 
 document.addEventListener('keyup', (event) => {
-  if (event.key === 'Shift') inspector.classList.remove('extend-selection');
+  if (['Shift','Control'].includes(event.key)) inspector.classList.remove('extend-selection');
   if (spaceDown === (event.code || event.key)) releaseSpace();
 }, true);
 window.addEventListener('blur', () => {
@@ -4220,6 +4377,7 @@ try {
   document.documentElement.toggleAttribute('data-reduce-motion', localStorage.getItem(motionKey) === 'true');
   floatingTools = localStorage.getItem('trama-floating-tools') !== 'false';
   placementButton();
+  $('toggle-snap').setAttribute('aria-pressed', String(localStorage.getItem('trama.snap') === 'true'));
   if (localStorage.getItem('trama.minimap') === 'true') showMap(true);
   const storedTheme = localStorage.getItem(themeKey);
   if (storedTheme === 'dark' || storedTheme === 'light') themePreference = storedTheme;

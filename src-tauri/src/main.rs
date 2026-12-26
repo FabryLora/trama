@@ -118,11 +118,11 @@ async fn call(window: WebviewWindow, op: String, data: Value) -> Result<Value, S
     .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-fn video_chunk(store: tauri::State<Store>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+fn media_chunk(store: tauri::State<Store>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let run = || -> Result<()> {
         let name = request
             .headers()
-            .get("x-trama-video")
+            .get("x-trama-media")
             .context("Falta el identificador")?
             .to_str()?;
         let key = format!("media/{name}");
@@ -140,7 +140,7 @@ fn video_chunk(store: tauri::State<Store>, request: tauri::ipc::Request<'_>) -> 
             f.sync_all()?;
             drop(f);
             let dest = store.root.join(key);
-            ensure!(!dest.try_exists()?, "Video existente");
+            ensure!(!dest.try_exists()?, "Archivo existente");
             fs::rename(tmp, dest)?;
         }
         Ok(())
@@ -163,7 +163,7 @@ fn main() {
         }));
     }
     builder
-        .invoke_handler(tauri::generate_handler![call, video_chunk])
+        .invoke_handler(tauri::generate_handler![call, media_chunk])
         .setup(move |app| {
             let legacy = if let Some(dir) = &test {
                 dir.join("legacy")

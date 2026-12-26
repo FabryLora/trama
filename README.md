@@ -1,15 +1,22 @@
-# Trama 2.7
+# Trama 2.8
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
 
-## Crear un tablero con el asistente local
+## Crear o editar un tablero con el asistente local
 
-1. Abrí **Asistente local** desde la barra izquierda o **Crear tablero con IA** desde el menú de tres puntos. Requiere [Ollama](https://ollama.com/download/windows) en ejecución en esta PC y un modelo de texto descargado. Si lo abrís después de Trama, pulsá el botón para volver a buscar modelos.
-2. Elegí el modelo, escribí tu pedido o usá un ejemplo. Probá con «Armá un viaje de 10 días a Japón con itinerario, presupuesto en yenes y tareas». Pulsá **Generar propuesta** o **Ctrl + Enter**.
+1. Abrí **Asistente local** desde la barra izquierda o desde el menú de tres puntos. Requiere [Ollama](https://ollama.com/download/windows) en ejecución en esta PC y un modelo de texto descargado. Si lo abrís después de Trama, pulsá el botón para volver a buscar modelos.
+2. Elegí el modelo y el destino. En **Tablero actual**, probá «Sumá una tabla de presupuesto, ampliá la nota sobre Tokio y organizá las tarjetas por tema». Para limitar los cambios, seleccioná las tarjetas en el lienzo antes de abrir el asistente y elegí **Selección**. Para empezar de cero, elegí **Tablero nuevo**. Pulsá **Generar propuesta** o **Ctrl + Enter**.
 3. Revisá la propuesta. Podés escribir «Agregá una lista para el equipaje» y pulsar **Ajustar propuesta**. Con **Detener** se cancela la generación. Cerrar la ventana descarta el borrador.
-4. Pulsá **Crear tablero** para guardarlo como tablero nuevo. Cada sección es un marco que podés mover o plegar. Las notas, tareas, fichas, fechas, paletas y enlaces se editan como las demás tarjetas. Podés deshacer la creación en un paso.
+4. Revisá las tarjetas nuevas y las que van a cambiar de contenido o de marco. Usá **Ver original** para comparar. Al reescribir una nota se reemplaza el formato del texto modificado. Pulsá **Aplicar cambios** o **Crear tablero** según el destino. Podés deshacer el conjunto en un solo paso con **Ctrl + Z**.
 
-Trama consulta Ollama en esta PC mediante `127.0.0.1:11434`. Para generar usa el pedido y, al ajustar, el borrador del asistente. Tus otros tableros quedan fuera de la consulta. El asistente trabaja sin acceso a la web y crea tarjetas de enlace solo con direcciones HTTPS que incluyas en el pedido. Verificá fechas, importes y sumas generados por el modelo.
+Trama consulta Ollama en esta PC mediante `127.0.0.1:11434`. Para generar usa el pedido y, al ajustar, el borrador del asistente. Al editar, también usa los textos y posiciones de hasta 80 tarjetas editables del tablero o de la selección. El indicador muestra cuántas se incluyeron. Los textos largos pueden recortarse, en cuyo caso se impide reemplazarlos. Se excluyen los marcos bloqueados, los archivos multimedia, las respuestas de formularios y los demás tableros. El asistente trabaja sin acceso a la web y crea tarjetas de enlace solo con direcciones HTTPS que incluyas en el pedido. Verificá fechas, importes y sumas generados por el modelo.
+
+## Tablas, formularios y audio
+
+- En **Añadir → Tabla** editá directamente los encabezados y las celdas. Usá **+ Fila** y **+ Columna** para ampliar la tabla, y la × para quitar una fila o columna. Cada tabla admite 12 columnas y 60 filas de datos.
+- En **Formulario** podés crear hasta 24 preguntas de texto, párrafo, número, fecha o casilla. Elegí **Responder** y **Guardar respuesta** para guardar hasta 100 respuestas en esa tarjeta. **Respuestas** muestra el historial local. Las respuestas se incluyen si compartís una exportación del tablero.
+- Elegí **Audio** o arrastrá un archivo MP3, WAV, M4A, OGG o FLAC al lienzo. La reproducción depende de los códecs disponibles en WebView2. Si el asistente crea una tarjeta de audio, usá **Adjuntar audio** para elegir el archivo.
+- Usá el botón del imán junto al zoom para alinear bordes y centros con otras tarjetas al agregar o mover elementos. Se recuerda la preferencia en este equipo. Mantené **Alt** al arrastrar para suspender el ajuste temporalmente.
 
 ## Estilo de cada tablero
 
@@ -21,7 +28,7 @@ Trama consulta Ollama en esta PC mediante `127.0.0.1:11434`. Para generar usa el
 ## Papelera, marcos y plantillas
 
 - **Papelera** en el panel de tableros permite recuperar tarjetas, selecciones y tableros con sus subtableros, incluso al volver a abrir la aplicación. Si también eliminaste el tablero de origen, restauralo primero. Las flechas y referencias se recuperan cuando ambos extremos existen. Podés quitar elementos de la papelera con confirmación.
-- Seleccioná varias tarjetas con **Mayús + clic** o arrastrando sobre el lienzo y elegí **Crear marco**. Arrastrá el nombre para mover el conjunto, usá el botón **−** para plegar y **+** para desplegar. **Bloquear** evita mover el marco y editar sus tarjetas. El número selecciona sus miembros. La **×** quita el marco y conserva el contenido. Cada tarjeta admite un marco.
+- Seleccioná varias tarjetas con **Ctrl + clic**, **Mayús + clic** o arrastrando sobre el lienzo y elegí **Crear marco**. Arrastrá el nombre para mover el conjunto, usá el botón **−** para plegar y **+** para desplegar. **Bloquear** evita mover el marco y editar sus tarjetas. El número selecciona sus miembros. La **×** quita el marco y conserva el contenido. Cada tarjeta admite un marco.
 - Con varias tarjetas seleccionadas, elegí **Guardar plantilla** y asignale un nombre. Abrí **Plantillas** en el panel o junto al zoom para insertar una copia en el centro de la vista. Se conservan las posiciones relativas, las flechas y referencias internas y los marcos completos. Los accesos a subtableros siguen apuntando al original.
 - La papelera y las plantillas se guardan en el espacio local. Los archivos de intercambio de tableros incluyen los marcos y el contenido activo. Para trasladar también la biblioteca y la papelera, conservá la base local y sus carpetas de medios juntas.
 
@@ -44,7 +51,7 @@ Para pasar de una versión anterior a 2.3.0, cerrá Trama y abrí el nuevo ejecu
 ## Migración y respaldo
 
 - Si no hay una base de Trama 2, al iniciar se importa el espacio de `%APPDATA%\Trama\tableros.json`. Trama copia las imágenes y los videos y compara los datos reconstruidos con el original antes de activar la base. Los archivos de Trama 1 quedan intactos. Después de la migración las dos versiones guardan los cambios por separado.
-- Trama 2 usa `%APPDATA%\studio.trama.desktop`. La base `trama.sqlite3` contiene las tarjetas, sus conexiones y la disposición del espacio. Las carpetas `blobs` y `media` contienen las imágenes y los videos. Mantené juntas estas carpetas y la base.
+- Trama 2 usa `%APPDATA%\studio.trama.desktop`. La base `trama.sqlite3` contiene las tarjetas, sus conexiones y la disposición del espacio. Las carpetas `blobs` y `media` contienen las imágenes, los videos y los audios. Mantené juntas estas carpetas y la base.
 - Para hacer una copia completa en otro disco, cerrá Trama y copiá toda la carpeta `%APPDATA%\studio.trama.desktop`. Para compartir los tableros también podés usar **··· → Respaldar espacio**. El archivo portable incluye los medios y omite las rutas privadas. El límite de importación es de 128 MB.
 - En el primer guardado de cada sesión con cambios se conserva la base anterior en `backups/previous.sqlite3`. Si la base principal falta o está dañada, Trama ofrece recuperar esa copia. Al restaurar se conserva por separado la base dañada si existe. Estas copias locales usan los mismos archivos multimedia.
 

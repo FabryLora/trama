@@ -94,9 +94,13 @@ body:has(.viewport.is-connecting) .floating .side-tools{visibility:hidden}
 .level-heading svg:last-child{margin-left:auto}
 .level-start{padding:7px;background:var(--surface-soft);border-radius:5px}
 .level-tools label{display:grid;gap:3px;font-weight:700;color:var(--muted);font-size:10px}
-.level-tools label span{position:relative;min-width:0}
-.level-tools label span:before{content:'';position:absolute;top:50%;left:9px;transform:translateY(-50%);width:10px;height:10px;border-radius:50%;background:var(--level-color);border:1px solid var(--border-strong);pointer-events:none}
-.level-tools select{color:var(--ink);font-size:11px;min-height:30px;padding:2px 2px 2px 24px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface-soft);width:100%}
+.level-choice{display:flex;align-items:center;gap:7px;min-width:0;color:var(--ink);font-size:11px;min-height:30px;padding:4px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface-soft);width:100%}
+.level-choice:hover,.level-choice[aria-expanded=true]{border-color:var(--accent)}
+.level-choice span,.level-item span{flex:1;text-align:left;overflow-wrap:anywhere}
+.level-choice svg{width:13px;height:13px}
+.level-choice i,.level-item i{flex:none;width:14px;height:14px;border-radius:4px;border:1px solid var(--border-strong)}
+.level-item[aria-checked=true]{color:var(--accent);background:var(--accent-bg)}
+.level-item i{width:18px;height:18px}
 .card[data-card-font] :is(.note-body,.card-code pre,.card-code textarea,.inline-input,[data-inline-display],.task-text,.link-summary,.sheet-body,.calendar-info,.sprite-name,.ai-prompt textarea,.swatch){font-family:var(--card-font)}
 .level-badges{position:absolute;right:4px;bottom:calc(100% + 2px);display:flex;justify-content:flex-end;gap:4px;max-width:96%;pointer-events:none}
 .level-badges span{border-radius:4px;padding:0 6px;font:800 10px/15px Manrope,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:white;box-shadow:0 1px 3px #0002}
