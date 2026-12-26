@@ -1,3 +1,4 @@
+import { copyReferences, mapReferences, referenceIndex, referencesIn } from './references.js';
 import { rows, difference, reverseEdit, createWriter } from './workspace-store.js';
 import { mediaURL, storeImage, detachImages } from './media.js';
 import { editSprite } from './sprite-editor.js';
@@ -9,8 +10,8 @@ import { icon } from './icons.js';
 import { animate, motionEnabled } from './motion.js';
 import { openViewer } from './viewer.js';
 import { bindIconPicker, iconPickerMarkup } from './board-icons.js';
-import { activeImage, boardLimit, canvasCoordinate, cardLabels, cardLimit, cardSize, cloneSelection, color, combineImages, replaceGroup, connectionStyle, descendants, fieldLimit, localDay, makeCarousel, normalizePreview, pruneConnections, seed, stateFromJSON, syncTaskCompletion, taskLimit, uid, validDate, webUrl } from './model.js';
-import { boardIcon, breadcrumbs, calendarInfo, cardTitle, colorContrast, emptyBoard, escapeHTML as html, linkContent, linkDomain, overview, pendingItems, renderCard, sidebar, typeLabel } from './views.js';
+import { activeImage, ancestors, boardLimit, canvasCoordinate, cardLabels, cardLimit, cardSize, cloneSelection, color, combineImages, replaceGroup, connectionStyle, descendants, fieldLimit, localDay, makeCarousel, normalizePreview, pruneConnections, seed, stateFromJSON, syncTaskCompletion, taskLimit, uid, validDate, webUrl } from './model.js';
+import { boardIcon, breadcrumbs, calendarInfo, cardTitle, colorContrast, emptyBoard, escapeHTML as html, linkContent, linkDomain, overview, pendingItems, referenceBadge, renderCard, sidebar, typeLabel } from './views.js';
 import { drawConnectionDraft, renderConnectionLayer, updateConnectionAppearance, updateConnectionPaths } from './connections.js';
 import { cleanPastedText, titleFonts, hexTextColor, noteSizes, sanitizeNoteHTML } from './note-text.js';
 import { colorPalette } from './color-palette.js';
@@ -41,6 +42,9 @@ let selection = null;
 let groupSelection = new Set();
 let selectedConnection = null;
 let connectingFrom = null;
+let references = new Map();
+let referencedCards = new Map();
+const referenceHistory = [];
 let zoom = 1;
 let panX = 0;
 let panY = 0;
@@ -472,6 +476,12 @@ function createCarousel() {
   if (images.length < 2) return;
   change(() => {
     selection = combineImages(activeBoard(), images).id;
+    if (state.references?.length) {
+      const ids = new Map();
+      for (const board of state.boards) for (const card of board.cards) ids.set(card.id, card.id);
+      for (const image of images) ids.set(image.id, selection);
+      state.references = mapReferences(state.references, ids);
+    }
   });
   toast(`Carrusel creado con ${images.length} imágenes. Deshacé con ${shortcutName('undo')}.`);
 }
@@ -658,6 +668,7 @@ function duplicateGroup() {
   change(() => {
     board.cards.push(...copies);
     board.connections.push(...edges);
+    addReferences(copyReferences(state.references, originals, copies));
     groupSelection = new Set(copies.map(card => card.id));
   });
 }
@@ -671,6 +682,7 @@ function deleteGroup() {
     board.cards = board.cards.filter(card => !groupSelection.has(card.id));
     groupSelection.clear();
     pruneConnections(board);
+    pruneReferences();
   });
   toast(`${count} tarjetas eliminadas. Deshacé con ${shortcutName('undo')}.`);
 }
@@ -820,6 +832,7 @@ function updateInspector() {
       ${card.type !== 'carousel' && canEnlarge(card) ? inspectorAction('open-media', 'Ampliar', 'fit') : ''}
       ${imageActions(card)}
       ${inspectorAction('center-card', 'Centrar al 100 %', 'center')}
+      ${inspectorAction('card-references', references.has(card.id) ? 'Referencias (' + references.get(card.id).size + ')' : 'Vincular por referencia', 'link')}
       ${inspectorAction('connect-card', 'Conectar', 'connect', `aria-pressed="${connecting}"`)}
       ${connecting ? '<p class="inspector-hint" role="status">Elegí la tarjeta de destino.</p>' : ''}
       ${card.frameHeight && !['image','carousel','video','spritesheet','heading'].includes(card.type) ? inspectorAction('fit-content', 'Ajustar al contenido', 'fit') : ''}
@@ -1139,6 +1152,16 @@ function renderStage(boardId, markup) {
 
 function render(resetView = false) {
   const board = activeBoard();
+  references = referenceIndex(state.references);
+  referencedCards = new Map();
+  if (references.size) {
+    for (const item of state.boards) {
+      for (const card of item.cards) {
+        if (references.has(card.id)) referencedCards.set(card.id, { card, board: item });
+      }
+    }
+  }
+  updateReferenceBack();
   if (interaction && interaction.mode !== 'pan') {
     endInteraction({ pointerId: interaction.id, type: 'pointercancel' }, false);
   }
@@ -1189,7 +1212,7 @@ function render(resetView = false) {
 }
 
 function cardMarkup(card) {
-  return renderCard(card, state.boards, card.id === selection, groupSelection.has(card.id));
+  return renderCard(card, state.boards, card.id === selection, groupSelection.has(card.id), referenceSummary(card.id));
 }
 
 function updateHistoryButtons() {
@@ -1563,6 +1586,12 @@ function refreshCardText(card) {
   if (!element) return;
   const title = cardTitle(card, state.boards);
   element.setAttribute('aria-label', title);
+  if (references.has(card.id)) {
+    for (const id of references.get(card.id)) {
+      const badge = cardElement(id)?.querySelector('.reference-badge');
+      if (badge && references.get(id)?.size === 1) badge.outerHTML = referenceBadge(referenceSummary(id));
+    }
+  }
   for (const field of element.querySelectorAll('[data-inline-display="title"]')) {
     field.textContent = title;
     if (field.hasAttribute('title')) field.title = title;
@@ -1835,6 +1864,7 @@ function deleteCard(card) {
   change(() => {
     board.cards = board.cards.filter((item) => item.id !== card.id);
     pruneConnections(board);
+    pruneReferences();
     selection = null;
   });
   toast('Tarjeta eliminada. Podés deshacer el cambio con ' + shortcutName('undo') + '.');
@@ -2032,6 +2062,7 @@ function deleteBoard() {
         item.cards = item.cards.filter((card) => !ids.has(card.boardId));
         pruneConnections(item);
       }
+      pruneReferences();
       state.active = board.parentId;
       selection = null;
       selectedConnection = null;
@@ -2040,16 +2071,201 @@ function deleteBoard() {
   });
 }
 
+function addReferences(pairs) {
+  if (pairs.length) (state.references ??= []).push(...pairs);
+}
+
+function pruneReferences() {
+  if (state.references?.length) state.references = referencesIn(state.references, state.boards);
+}
+
+function referenceSummary(id) {
+  const targets = references.get(id);
+  if (!targets) return;
+  if (targets.size > 1) return { count: targets.size };
+  const target = referencedCards.get(targets.values().next().value);
+  if (target) return { count: 1, title: cardTitle(target.card, state.boards) };
+}
+
+function connectionMenu(card) {
+  const anchor = cardElement(card.id)?.querySelector('.connect-handle');
+  if (!anchor) return;
+  openMenu(anchor, [
+    entry('connect-card', 'Conectar con flecha', 'connect', card.id),
+    entry('add-reference', 'Vincular por referencia', 'link', card.id),
+    ...(references.has(card.id) ? [entry('card-references', 'Ver referencias', 'layers', card.id)] : []),
+  ]);
+}
+
+function normalizeSearch(value) {
+  return String(value).toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+function searchableCardText(card, title) {
+  const tasks = card.tasks?.flatMap(task => [task.text, ...(task.subtasks || []).map(child => child.text)]) || [];
+  const fields = card.fields?.flatMap(({ name, value }) => [name, value]) || [];
+  const slides = card.slides?.map(slide => slide.title) || [];
+  return [title, card.body, card.url, card.preview?.title, card.preview?.site, card.preview?.description,
+    card.date, card.language, ...fields, ...tasks, ...slides, ...(card.colors || [])].join(' ');
+}
+
+function referenceRow({ board, card }, action) {
+  const name = cardTitle(card, state.boards);
+  const path = [...ancestors(state.boards, board), board].map(item => item.title).join(' › ');
+  const detail = typeLabel(card) + ' · ' + path;
+  return `<button type="button" class="search-result" data-reference="${html(card.id)}" title="${html(action + ' · ' + name)}">
+    ${boardIcon(board)}<span><strong>${html(name)}</strong><small>${html(detail)}</small></span>
+    ${icon(action === 'Ir' ? 'arrow' : 'plus')}</button>`;
+}
+
+function chooseReference(source) {
+  if (!source) return;
+  showDialog('Vincular por referencia', `<p class="reference-source">Desde <strong>${html(cardTitle(source, state.boards))}</strong></p>
+    <label class="search-field">${icon('search')}<input id="reference-query" aria-label="Buscar destino"
+      placeholder="Buscá por tarjeta, contenido o tablero" autocomplete="off"></label>
+    <div class="search-results reference-results" id="reference-results"></div>`);
+  const input = $('reference-query');
+  const results = $('reference-results');
+  const linked = references.get(source.id);
+  const candidates = [];
+  for (const board of [activeBoard(), ...state.boards.filter(item => item.id !== state.active)]) {
+    for (const card of board.cards) {
+      if (card.id === source.id || linked?.has(card.id)) continue;
+      candidates.push({ card, board });
+    }
+  }
+  function update() {
+    const query = normalizeSearch(input.value.trim());
+    const matches = query ? candidates.filter(row => {
+      row.text ??= normalizeSearch(row.board.title + ' ' + searchableCardText(row.card, cardTitle(row.card, state.boards)));
+      return row.text.includes(query);
+    }) : candidates;
+    // Render in batches so identical titles and large boards stay reachable.
+    let shown = 0;
+    results.replaceChildren();
+    function more() {
+      const next = matches.slice(shown, shown + 40);
+      results.insertAdjacentHTML('beforeend', next.map(row => referenceRow(row, 'Vincular')).join(''));
+      shown += next.length;
+      if (shown < matches.length) {
+        const button = document.createElement('button');
+        button.className = 'button button-subtle';
+        button.textContent = 'Ver más resultados';
+        button.onclick = () => { button.remove(); more(); };
+        results.append(button);
+      }
+    }
+    more();
+    if (!matches.length) results.innerHTML = candidates.length ? '<p>Sin coincidencias.</p>' : '<p>Ya vinculaste todas las tarjetas disponibles.</p>';
+    results.scrollTop = 0;
+  }
+  input.oninput = update;
+  input.onkeydown = event => {
+    if (event.isComposing) return;
+    if (event.key === 'Enter') results.querySelector('[data-reference]')?.click();
+    if (event.key === 'ArrowDown') results.querySelector('[data-reference]')?.focus();
+  };
+  results.onclick = event => {
+    const target = event.target.closest('[data-reference]')?.dataset.reference;
+    if (!target || findCard(source.id) !== source || references.get(source.id)?.has(target)) return;
+    dialog.close();
+    change(() => addReferences([[source.id, target]]));
+    toast('Referencia creada en ambas tarjetas.');
+  };
+  update();
+}
+
+function showReferences(source) {
+  if (!source) return;
+  const links = references.get(source.id);
+  if (!links?.size) return chooseReference(source);
+  showDialog('Referencias', `<p class="reference-source">${html(cardTitle(source, state.boards))}</p>
+    <div class="search-results reference-results" id="reference-list">
+      ${Array.from(links, id => `<div class="reference-row">
+        ${referenceRow(referencedCards.get(id), 'Ir')}
+        <button class="icon-button" type="button" data-unlink="${html(id)}" title="Quitar referencia de ambas tarjetas"
+          aria-label="Quitar referencia a ${html(cardTitle(referencedCards.get(id).card, state.boards))}">${icon('minus')}</button></div>`).join('')}
+    </div>
+    <div class="dialog-actions"><button class="button button-primary" id="reference-add">${icon('plus')} Vincular otra tarjeta</button></div>`);
+  $('reference-add').onclick = () => chooseReference(source);
+  $('reference-list').onclick = event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.dataset.reference) return followReference(button.dataset.reference);
+    const target = button.dataset.unlink;
+    if (!target) return;
+    dialog.close();
+    change(() => {
+      state.references = state.references.filter(pair => !(pair.includes(source.id) && pair.includes(target)));
+    });
+    if (references.has(source.id)) showReferences(source);
+    else toast('Referencia eliminada. Podés deshacer con ' + shortcutName('undo') + '.');
+  };
+  $('reference-list').querySelector('button')?.focus();
+}
+
+function updateReferenceBack() {
+  const back = $('reference-back');
+  const previous = referenceHistory.at(-1);
+  back.hidden = !previous || !activeBoard();
+  const board = previous && state.boards.find(item => item.id === previous.board);
+  back.title = board ? 'Volver a ' + board.title + ' (' + shortcutName('referenceBack') + ')' : '';
+}
+
+function followReference(id) {
+  const target = referencedCards.get(id);
+  if (!target) return toast('La tarjeta de destino ya no está disponible.');
+  if (dialog.open) dialog.close();
+  commitTaskDrafts();
+  zoomMotion?.cancel();
+  referenceHistory.push({
+    board: state.active, zoom, panX, panY, fitMode,
+    left: viewport.scrollLeft, top: viewport.scrollTop, selection, group: [...groupSelection],
+  });
+  if (referenceHistory.length > 100) referenceHistory.shift();
+  navigate(target.board.id);
+  select(id);
+  updateReferenceBack();
+  centerCard(target.card);
+  viewport.focus({ preventScroll: true });
+  const el = cardElement(id);
+  el.classList.add('reference-arrival');
+  setTimeout(() => el.classList.remove('reference-arrival'), 1250);
+}
+
+function returnFromReference() {
+  let previous;
+  while ((previous = referenceHistory.pop())) {
+    if (state.boards.some(board => board.id === previous.board)) break;
+  }
+  if (!previous) {
+    updateReferenceBack();
+    return toast('Ya no existe el tablero de origen.');
+  }
+  closeMenu();
+  commitTaskDrafts();
+  zoomMotion?.cancel();
+  navigate(previous.board);
+  fitMode = previous.fitMode;
+  zoom = previous.zoom;
+  select(findCard(previous.selection)?.id || null, new Set(previous.group.filter(id => findCard(id))));
+  viewport.scrollTo(previous.left, previous.top);
+  // The scroll range may have shrunk since the jump. Preserve the world origin.
+  panCanvas(previous.panX + viewport.scrollLeft - previous.left,
+    previous.panY + viewport.scrollTop - previous.top);
+  updateReferenceBack();
+  viewport.focus({ preventScroll: true });
+}
+
 function search() {
   showDialog('Buscar en Trama', `<label class="search-field">${icon('search')}
     <input id="search-input" placeholder="Tableros, tarjetas o tareas" aria-label="Buscar en Trama"></label>
     <div class="search-results" id="search-results"></div>`);
   const input = $('search-input');
   const results = $('search-results');
-  const normalize = (value) => String(value).toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
   function update() {
-    const query = normalize(input.value.trim());
-    const matches = (text) => normalize(text).includes(query);
+    const query = normalizeSearch(input.value.trim());
+    const matches = (text) => normalizeSearch(text).includes(query);
     const rows = [];
     for (const board of state.boards) {
       if (matches(`${board.title} ${board.description}`)) rows.push({ title: board.title, detail: 'Tablero', board });
@@ -2062,9 +2278,7 @@ function search() {
           });
           continue;
         }
-        const tasks = card.tasks?.flatMap((task) => [task.text, ...(task.subtasks || []).map((child) => child.text)]) || [];
-        const fields = card.fields?.flatMap(({name, value}) => [name, value]) || [];
-        if (matches([title, card.body, card.url, card.preview?.title, card.preview?.site, card.preview?.description, card.date, card.language, ...fields, ...tasks, ...(card.colors || [])].join(' '))) {
+        if (matches(searchableCardText(card, title))) {
           const index = card.tasks?.findIndex(task => matches(task.text) || task.subtasks?.some(child => matches(child.text)));
           const taskIndex = index >= 0 ? index : '';
           const detail = [typeLabel(card), board.title, taskIndex === '' ? '' : card.tasks[index].text].filter(Boolean).join(' · ');
@@ -2085,8 +2299,10 @@ function search() {
 }
 
 function refreshShortcutLabels() {
+  $('reference-back').querySelector('kbd').textContent = shortcutName('referenceBack');
   document.querySelector('[data-action="search"] kbd').textContent = shortcutName('search');
   document.querySelector('.canvas-hint kbd').textContent = shortcutName('pan');
+  updateReferenceBack();
   const focus = $('focus-mode');
   focus.title = (focus.getAttribute('aria-pressed') === 'true' ? 'Salir del modo foco' : 'Modo foco') + ' (' + shortcutName('focus') + ')';
   $('undo').title = 'Deshacer (' + shortcutName('undo') + ')';
@@ -2110,6 +2326,8 @@ function showHelp() {
     ['Centrar la tarjeta al 100 %', shortcutName('center')],
     ['Ampliar imagen, carrusel o video', 'Doble clic'],
     ['Conectar tarjetas', 'Arrastrar el punto superior'],
+    ['Vincular por referencia', 'Clic en el punto superior'],
+    ['Volver de una referencia', shortcutName('referenceBack')],
     ['Cambiar el tamaño', 'Arrastrar la esquina inferior'],
     ['Mover el lienzo', 'Botón central o ' + shortcutName('pan')],
     ['Acercar o alejar', 'Ctrl + rueda'],
@@ -2345,7 +2563,8 @@ async function exportBoards(all) {
       }
     }
     const name = all || !board ? 'Espacio de Trama' : board.title;
-    const data = JSON.stringify({ version: 1, active: state.active, boards });
+    const links = referencesIn(state.references, boards);
+    const data = JSON.stringify({ version: 1, active: state.active, boards, ...(links.length ? { references: links } : {}) });
     if (new Blob([data]).size > maxBackupSize) throw new Error('La exportación supera los 128 MB.');
     if (await api.export(data, name)) toast('Archivo de Trama exportado.');
   } catch (error) {
@@ -2362,12 +2581,13 @@ async function importBoards() {
     if (!imported.boards.length) throw new Error('El archivo no contiene tableros.');
     if (imported.boards.length + state.boards.length > boardLimit) throw new Error('El espacio admite hasta 300 tableros.');
     const ids = new Map(imported.boards.map((board) => [board.id, uid()]));
+    const cardIds = new Map();
+    for (const board of imported.boards) for (const card of board.cards) cardIds.set(card.id, uid());
     const videos = new Map();
     for (const board of imported.boards) {
       if (board.iconImage) board.iconImage = await storeImage(board.iconImage);
       board.id = ids.get(board.id);
       board.parentId = ids.get(board.parentId) || null;
-      const cardIds = new Map(board.cards.map((card) => [card.id, uid()]));
       for (const card of board.cards) {
         card.id = cardIds.get(card.id);
         if (card.type === 'board') card.boardId = ids.get(card.boardId);
@@ -2382,6 +2602,7 @@ async function importBoards() {
     if (imported.boards.length + state.boards.length > boardLimit) throw new Error('El espacio admite hasta 300 tableros.');
     change(() => {
       state.boards.push(...imported.boards);
+      addReferences(mapReferences(imported.references, cardIds));
       state.active = ids.get(imported.active) || imported.boards.find((board) => !board.parentId).id;
       selection = null;
       selectedConnection = null;
@@ -2587,6 +2808,14 @@ const actions = {
   'select-connection': selectConnection,
   'delete-connection': deleteConnection,
   'connect-card': (_button, card) => toggleConnectionMode(card),
+  'add-reference': (_button, card) => chooseReference(card),
+  'card-references': (_button, card) => showReferences(card),
+  'follow-reference': (_button, card) => {
+    const targets = references.get(card?.id);
+    if (targets?.size === 1) followReference(targets.values().next().value);
+    else showReferences(card);
+  },
+  'reference-back': returnFromReference,
   'reset-appearance': (button, card) => {
     const field = button.dataset.field;
     const edge = activeConnection();
@@ -2826,7 +3055,8 @@ document.addEventListener('copy', event => {
   const board = activeBoard();
   const ids = new Set(cards.map(c => c.id));
   const connections = board.connections.filter(edge => ids.has(edge.from) && ids.has(edge.to));
-  copiedCards = { ...structuredClone({ cards, connections }), token: uid() };
+  copiedCards = { ...structuredClone({ cards, connections }), token: uid(),
+    references: referencesIn(state.references, [{ cards }]) };
   event.clipboardData.setData('text/plain', cards.map(c => cardTitle(c, state.boards)).join('\n'));
   event.clipboardData.setData(cardFormat, copiedCards.token);
   event.preventDefault();
@@ -2866,6 +3096,7 @@ document.addEventListener('paste', event => {
   change(() => {
     board.cards.push(...copies);
     board.connections.push(...edges);
+    addReferences(copyReferences(copiedCards.references, cards, copies));
     selection = copies.length === 1 ? copies[0].id : null;
     groupSelection = new Set(selection ? [] : copies.map(card => card.id));
     selectedConnection = connectingFrom = null;
@@ -3121,6 +3352,10 @@ viewport.addEventListener('auxclick', (event) => {
 });
 
 viewport.addEventListener('click', (event) => {
+  if (event.target === viewport && menuAnchor?.dataset.handle === 'connect') {
+    event.stopPropagation();
+    return;
+  }
   const link = event.target.closest('.note-field a[href]');
   if (link) {
     event.preventDefault();
@@ -3223,7 +3458,7 @@ function endInteraction(event, redraw = true) {
     drawConnectionDraft(stage);
     if (event.type === 'pointerup') {
       if (current.moved) addConnection(current.card.id, connectionTarget(event, current.card.id)?.dataset.card);
-      else toggleConnectionMode(current.card);
+      else connectionMenu(current.card);
     }
     return;
   }
@@ -3416,6 +3651,11 @@ document.addEventListener('keydown', (event) => {
   if (document.querySelector('dialog[open]')) return;
   const editing = event.target.closest('input, textarea, select, video, [contenteditable="true"]');
   if (editing && !(event.ctrlKey || event.metaKey || event.altKey || /^f\d+$/.test(key))) return;
+  if (command === 'referenceBack' && referenceHistory.length) {
+    event.preventDefault();
+    if (!event.repeat) returnFromReference();
+    return;
+  }
   if (command === 'search') { event.preventDefault(); search(); return; }
   if (command === 'focus' && activeBoard()) {
     event.preventDefault();
@@ -3468,7 +3708,7 @@ document.addEventListener('keydown', (event) => {
   const handle = event.target.closest('[data-handle]');
   if (card && handle?.dataset.handle === 'connect' && (key === 'enter' || key === ' ')) {
     event.preventDefault();
-    toggleConnectionMode(card);
+    connectionMenu(card);
     return;
   }
   if (card && handle?.dataset.handle === 'resize' && key.startsWith('arrow')) {

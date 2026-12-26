@@ -4835,7 +4835,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "trama"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "anyhow",
  "arboard",

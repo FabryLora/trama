@@ -1,5 +1,6 @@
 const commands = {
   search: ['Buscar', 'ctrl+k'],
+  referenceBack: ['Volver de una referencia', 'alt+arrowleft'],
   focus: ['Modo foco', 'f8'],
   center: ['Centrar tarjeta al 100 %', 'f'],
   undo: ['Deshacer', 'ctrl+z'],

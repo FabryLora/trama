@@ -1,6 +1,6 @@
 {
   "name": "trama-board",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "type": "module",
   "private": true,
   "description": "Tableros visuales para organizar proyectos creativos.",

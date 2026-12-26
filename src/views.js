@@ -335,7 +335,16 @@ function aiImageCard(card, title) {
     <div class="ai-job card-edit-only" data-ai-job hidden><button type="button" class="button button-subtle" data-action="ai-cancel">Cancelar generación</button></div>`;
 }
 
-export function renderCard(card, boards, selected, grouped) {
+export function referenceBadge({ count, title }) {
+  const many = count > 1;
+  const label = many ? count + ' referencias' : title;
+  const hint = many ? 'Ver ' + label : 'Ir a ' + label;
+  return `<button type="button" class="reference-badge" data-action="follow-reference"
+    title="${html(hint)}" aria-label="${html(hint)}" ${many ? 'aria-haspopup="dialog"' : ''}>
+    ${icon('link')}<span>${html(label)}</span></button>`;
+}
+
+export function renderCard(card, boards, selected, grouped, reference) {
   const title = cardTitle(card, boards);
   const linked = ['link', 'board'].includes(card.type);
   const selectionClass = selected ? ' is-selected' : grouped ? ' is-group-selected' : '';
@@ -424,7 +433,8 @@ export function renderCard(card, boards, selected, grouped) {
     ${card.background ? `data-contrast="${colorContrast(card.background)}"` : ''}
     style="left:${card.x}px;top:${card.y}px;width:${card.width}px;${appearance}">${body}
     ${card.folderPath ? `<button type="button" class="card-folder-link" data-action="open-folder" title="Abrir carpeta · ${html(card.folderPath)}" aria-label="Abrir carpeta vinculada">${icon('folder')}</button>` : ''}
-    <button class="selection-handle connect-handle" type="button" data-handle="connect" aria-label="Conectar tarjeta" title="Arrastrá hacia otra tarjeta"></button>
+    ${reference ? referenceBadge(reference) : ''}
+    <button class="selection-handle connect-handle" type="button" data-handle="connect" aria-label="Conectar tarjeta" aria-haspopup="menu" title="Clic para elegir conexión · Arrastrá para crear una flecha"></button>
     <button class="selection-handle resize-handle" type="button" data-handle="resize" aria-label="Redimensionar tarjeta" title="Arrastrá para cambiar el tamaño">${icon('resize')}</button>
   </article>`;
 }

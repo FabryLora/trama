@@ -1,3 +1,4 @@
+import { referencesIn } from './references.js';
 import { localImage } from './media.js';
 import { spriteSettings } from './sprite-cuts.js';
 import { sanitizeNoteHTML, titleFonts } from './note-text.js';
@@ -383,7 +384,9 @@ export function stateFromJSON(json, { local = false } = {}) {
     board.cards = board.cards.filter((card) => card.type !== 'board' || (boardIds.has(card.boardId) && card.boardId !== board.id));
     pruneConnections(board);
   }
-  return { version: 1, active: boardIds.has(raw.active) ? raw.active : null, boards };
+  const references = referencesIn(raw.references, boards);
+  return { version: 1, active: boardIds.has(raw.active) ? raw.active : null, boards,
+    ...(references.length ? { references } : {}) };
 }
 
 export function descendants(boards, rootId) {

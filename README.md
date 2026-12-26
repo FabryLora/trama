@@ -1,6 +1,6 @@
 # Trama 2.1
 
-Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Para usarla, abrí `dist/Trama-Windows-2.1.1.exe`. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
+Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
 
 ## Migración y respaldo
 
@@ -34,6 +34,9 @@ Trama es una aplicación de escritorio para Windows con tableros visuales, tarje
 - En una nota, usá **Añadir título** para editarlo en la tarjeta. El título se oculta al salir del campo si lo dejás vacío.
 - El panel de la nota permite cambiar el formato del texto. Incluye viñetas, listas numeradas, sangrías, alineación, encabezados, citas, resaltado y colores comunes, pastel o personalizados.
 - El panel también permite cambiar el fondo y la línea superior de la tarjeta seleccionada.
+- Para crear una **referencia**, hacé clic en el punto blanco de la tarjeta y elegí **Vincular por referencia**. Buscá por nombre, contenido o tablero. Las dos tarjetas muestran el vínculo. Si una tarjeta tiene varias referencias, hacé clic en el contador para elegir el destino, sumar otra o quitar un vínculo.
+- Al abrir una referencia, Trama centra la tarjeta al 100 %. Usá **Alt + ←** o **Volver** para recuperar el tablero, la posición y el zoom de origen. Podés cambiar el atajo en **Personalizar atajos**. El historial de saltos se guarda durante la sesión.
+- **Respaldar espacio** incluye las referencias entre tableros. Al exportar un tablero individual se conservan las referencias cuyos dos extremos estén dentro de la exportación.
 - Las tarjetas nuevas son cuadradas. Para ajustar su tamaño, arrastrá la esquina inferior derecha. Arrastrá el punto blanco hacia otra tarjeta para conectarlas.
 - Ocultá o mostrá el panel de tableros con el botón situado junto a la ruta del tablero.
 - Seleccioná una flecha para editar su color, grosor, tamaño de punta y texto opcional. Podés eliminarla desde el panel lateral o con **Supr**.
