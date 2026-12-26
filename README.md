@@ -1,6 +1,16 @@
-# Trama 2.1
+# Trama 2.3
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
+
+## Actualizaciones en Windows
+
+Desde la versión 2.3.0, Trama busca versiones estables en GitHub al abrirse y cada seis horas. Desde **··· → Buscar actualizaciones** podés desactivar la búsqueda automática, consultar la versión instalada o buscar una nueva. Trama consulta el repositorio público de GitHub y mantiene los tableros en tu equipo.
+
+1. Cuando aparezca el aviso, hacé clic en **Actualizar** y después en **Descargar actualización**. Podés seguir trabajando durante la descarga.
+2. Elegí **Reiniciar y actualizar** una vez que termine la verificación. Si elegís **Más tarde**, el archivo queda preparado durante esa sesión.
+3. Trama guarda los cambios y verifica un respaldo SQLite antes de cerrar. Reemplaza el ejecutable en su ubicación original y vuelve a abrir el espacio. El nombre del archivo se conserva para que funcionen los accesos directos. Consultá la versión instalada desde el menú.
+
+Para pasar de una versión anterior a 2.3.0, cerrá Trama y abrí el nuevo ejecutable una vez. Usá una carpeta donde tengas permiso de escritura. Trama comprueba el SHA-256 y una firma asociada a la versión. Si falla el guardado, la firma o el respaldo, la instalación se cancela. Si Windows falla al iniciar el nuevo ejecutable, Trama intenta restaurar el anterior. Podés encontrar el ejecutable anterior y la base verificada en la carpeta local `backups/update-<identificador>` del espacio. Los respaldos usan los medios del perfil.
 
 ## Migración y respaldo
 

@@ -3,6 +3,7 @@ mod codex;
 mod files;
 mod preview;
 mod store;
+mod update;
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{fs, io::Write, path::PathBuf};
@@ -17,7 +18,39 @@ fn process(window: WebviewWindow, op: String, data: Value) -> Result<Value> {
             let prefs = fs::read(store.root.join("preferences-import.json"))
                 .ok()
                 .and_then(|s| serde_json::from_slice::<Value>(&s).ok());
-            Ok(json!({"root":store.root,"prefs":prefs}))
+            Ok(
+                json!({"root":store.root,"prefs":prefs,"version":update::CURRENT,
+                "profile":std::env::var_os("TRAMA_TEST_PROFILE").is_some(),"updated":update::startup_token().is_some()}),
+            )
+        }
+        "releaseNotes" => {
+            open::that(update::release_notes(arg("version")?)?)?;
+            Ok(Value::Null)
+        }
+        "updateReady" => {
+            update::confirm_start(&store.root)?;
+            Ok(Value::Null)
+        }
+        "updateCheck" | "updateDownload" | "updateApply" => {
+            let updates = window.state::<update::UpdateState>();
+            let mut updater = updates
+                .try_lock()
+                .map_err(|_| anyhow::anyhow!("Hay una actualización en curso."))?;
+            match op.as_str() {
+                "updateCheck" => updater.check(),
+                "updateDownload" => {
+                    updater.download(arg("version")?, |percent| {
+                        let _ = window.eval(&format!("window.tramaUpdateProgress?.({percent})"));
+                    })?;
+                    Ok(Value::Null)
+                }
+                _ => {
+                    updater.install(arg("version")?, &store)?;
+                    codex::close();
+                    window.destroy()?;
+                    Ok(Value::Null)
+                }
+            }
         }
         "load" => Ok(store.load(data["backup"] == true)?.unwrap_or_default()),
         "save" => {
@@ -104,6 +137,9 @@ fn video_chunk(store: tauri::State<Store>, request: tauri::ipc::Request<'_>) -> 
     run().map_err(|e| e.to_string())
 }
 fn main() {
+    if update::run_helper() {
+        return;
+    }
     let test = std::env::var_os("TRAMA_TEST_PROFILE").map(PathBuf::from);
     let hidden = test.is_some() && std::env::var_os("TRAMA_TEST_HIDDEN").is_some();
     let mut builder = tauri::Builder::default();
@@ -129,6 +165,7 @@ fn main() {
                 app.asset_protocol_scope().allow_directory(root.join(dir), false)?;
             }
             app.manage(store);
+            app.manage(update::UpdateState::default());
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Trama")
                 .inner_size(1440., 940.)

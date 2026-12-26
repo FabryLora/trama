@@ -2,7 +2,7 @@
 {
   const { invoke, convertFileSrc } = window.__TAURI__.core;
   const call = (op, data = {}) => invoke('call', { op, data }).catch(error => { throw new Error(String(error)); });
-  const { root, prefs } = await call('init');
+  const { root, prefs, version, updated, profile } = await call('init');
   document.documentElement.classList.add('native-window');
   if (prefs && !localStorage.getItem('trama.settingsImported')) {
     for (const [key, value] of Object.entries(prefs)) {
@@ -13,7 +13,17 @@
   const mediaURL = src => convertFileSrc(root + '\\' + src.replaceAll('/', '\\'));
   const copy = text => call('copy', { text });
   const put = src => call('store', { src });
+  const updates = {
+    version, updated, profile, installing: false,
+    check: () => call('updateCheck'),
+    download: version => call('updateDownload', { version }),
+    install: version => call('updateApply', { version }),
+    ready: () => call('updateReady'),
+    startFailed: () => call('finish'),
+    notes: version => call('releaseNotes', { version }),
+  };
   window.trama = {
+    updates,
     load: async backup => {
       const value = await call('load', { backup: Boolean(backup) });
       return value ? JSON.stringify(value) : null;
@@ -24,7 +34,7 @@
     onClosing: handler => {
       let closing = false;
       window.tramaClose = async () => {
-        if (closing) return;
+        if (closing || updates.installing) return;
         closing = true;
         try { await handler(); await call('finish'); }
         catch (error) {

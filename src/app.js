@@ -1,4 +1,5 @@
 import { copyReferences, mapReferences, referenceIndex, referencesIn } from './references.js';
+import { setupUpdates } from './updates.js';
 import { rows, difference, reverseEdit, createWriter } from './workspace-store.js';
 import { mediaURL, storeImage, detachImages } from './media.js';
 import { editSprite } from './sprite-editor.js';
@@ -73,6 +74,13 @@ const uiScales = [1, 1.15, 1.3, 1.5];
 const cardDragType = 'application/x-trama-card';
 const linkJobs = new Map();
 const aiJobs = new Map();
+let pendingTransfers = 0;
+
+async function trackTransfer(promise) {
+  pendingTransfers++;
+  try { return await promise; }
+  finally { pendingTransfers--; }
+}
 const aiEdits = new Set();
 const aiErrors = new Map();
 const maxBackupSize = 128 * 1024 * 1024;
@@ -2341,7 +2349,7 @@ function showHelp() {
 function pickMedia(type, placement, options = {}) {
   if (!activeBoard()) return;
   const request = { type, boardId: state.active, ...(placement ?? nextPosition()), placed: Boolean(placement), ...options };
-  api.chooseMedia(type, !options.replaceId).then(files => addMedia(files, request))
+  api.chooseMedia(type, !options.replaceId).then(files => trackTransfer(addMedia(files, request)))
     .catch(error => toast(error.message || 'No se pudo importar el archivo.'));
 }
 
@@ -2682,11 +2690,12 @@ const actions = {
   shortcuts: () => editShortcuts(showDialog, refreshShortcutLabels),
   'close-dialog': () => dialog.close(),
   'retry-save': () => void save(),
+  updates: () => openUpdates(),
   undo: () => traverse(past, future),
   redo: () => traverse(future, past),
   export: () => void exportBoards(false),
   'backup-workspace': () => void exportBoards(true),
-  import: () => void importBoards(),
+  import: () => void trackTransfer(importBoards()),
   'center-card': (_button, card) => centerCard(card),
   'zoom-in': () => stepZoom(1),
   'zoom-out': () => stepZoom(-1),
@@ -2791,8 +2800,8 @@ const actions = {
     if (aiEdits.has(card.id)) cardElement(card.id)?.querySelector('textarea[name="prompt"]')?.focus({ preventScroll: true });
     void loadCodexCatalog();
   },
-  'ai-rotate': (_button, card) => void adjustAiImage(card, true),
-  'ai-flip': (_button, card) => void adjustAiImage(card, false),
+  'ai-rotate': (_button, card) => void trackTransfer(adjustAiImage(card, true)),
+  'ai-flip': (_button, card) => void trackTransfer(adjustAiImage(card, false)),
   'add-menu': (button) => openMenu(button, [
     ...Object.entries(insertableCards).map(([type, tool]) => entry(tool.action, cardLabels[type], tool.icon)),
   ]),
@@ -2801,6 +2810,7 @@ const actions = {
     ...(activeBoard() ? [entry('placement-mode', $('placement-mode').title, floatingTools ? 'sidebar' : 'layers')] : []),
     entry('tour', 'Recorrido guiado', 'help'), entry('shortcuts', 'Personalizar atajos', 'edit'),
     entry('pending', 'Ver pendientes', 'calendar'),
+    entry('updates', 'Buscar actualizaciones', 'import'),
     entry('import', 'Importar archivo', 'import'), entry('backup-workspace', 'Respaldar espacio', 'export'),
     ...(activeBoard() ? [null, entry('delete-board', 'Eliminar tablero', 'trash', null, true)] : []),
   ]),
@@ -3619,13 +3629,13 @@ viewport.addEventListener('drop', (event) => {
   highlightSheet(null);
   if (sprite) {
     if (files.length !== 1) return toast('Soltá una sola imagen sobre la tarjeta de spritesheet.');
-    void spriteEditor(findCard(sprite.dataset.card), files[0]);
+    void trackTransfer(spriteEditor(findCard(sprite.dataset.card), files[0]));
     return;
   }
   const carousel = event.target.closest('.card-carousel');
   const append = carousel && files.every(file => !file.type.startsWith('video/'));
-  void addMedia(files, { boardId: board.id, ...pointInStage(event), placed: true,
-    ...(append ? { type: 'image', appendId: carousel.dataset.card } : {}) });
+  void trackTransfer(addMedia(files, { boardId: board.id, ...pointInStage(event), placed: true,
+    ...(append ? { type: 'image', appendId: carousel.dataset.card } : {}) }));
 });
 
 document.addEventListener('dragover', (event) => { if (isFileDrop(event)) event.preventDefault(); });
@@ -3803,7 +3813,7 @@ async function loadWorkspace() {
   }
   try {
     const previous = await api.load(true);
-    if (previous === null && stored === null) {
+    if (previous === null && stored === null && !api.updates.updated) {
       void save();
       return;
     }
@@ -3825,14 +3835,34 @@ async function loadWorkspace() {
   showDialog('No se pudo abrir el espacio', '<p>Se conserva el archivo original. Los cambios en esta sesión no se guardarán. Podés importar un respaldo y exportar los cambios a otro archivo.</p>');
 }
 
-await loadWorkspace();
-api.onClosing(async () => {
-  if (!storageReadable) return;
+async function flushWorkspace() {
   commitTaskDrafts();
   snapshot = rows(state, snapshot);
   await writer.save(snapshot, false);
+}
+
+const openUpdates = setupUpdates(api.updates, showDialog, async () => {
+  if (!storageReadable) throw new Error('Recuperá el espacio local antes de actualizar.');
+  if (aiJobs.size) throw new Error('Esperá a que termine la generación de imágenes antes de reiniciar.');
+  if (pendingTransfers || linkJobs.size) throw new Error('Hay archivos o vistas previas en proceso. Esperá a que terminen y volvé a intentar.');
+  try { await flushWorkspace(); }
+  catch {
+    showSaveStatus('error', 'Reintentar guardado');
+    throw new Error('No se pudieron guardar los cambios. Revisá el espacio en disco y volvé a intentar.');
+  }
+}, toast);
+
+await loadWorkspace();
+// A failed first load lets the waiting helper restore the previous executable before editing.
+if (api.updates.updated && !storageReadable) await api.updates.startFailed();
+api.onClosing(async () => {
+  if (storageReadable) await flushWorkspace();
 });
 render(true);
+if (api.updates.updated && storageReadable) {
+  await api.updates.ready();
+  toast('Trama se actualizó a la versión ' + api.updates.version + '.');
+}
 void document.fonts.ready.then(layoutWorld);
 
 // Recalculate relative dates after midnight or when the computer wakes up.

@@ -320,6 +320,22 @@ impl Store {
         tmp.persist(self.backup())?;
         Ok(())
     }
+    // Snapshot the committed database under the same lock as ordinary saves.
+    // The media files are immutable and live outside the executable directory.
+    pub fn backup_for_update(&self, folder: &Path) -> Result<()> {
+        let _lock = self.session.lock().unwrap();
+        let original = Self::open(&self.db())?;
+        let conn = Connection::open_with_flags(self.db(), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let temp = NamedTempFile::new_in(folder)?;
+        conn.backup("main", temp.path(), None)?;
+        temp.as_file().sync_all()?;
+        ensure!(
+            Self::open(temp.path())? == original,
+            "El respaldo de actualización está incompleto"
+        );
+        temp.persist_noclobber(folder.join("trama.sqlite3"))?;
+        Ok(())
+    }
     pub fn save(&self, patch: Patch, restore: bool) -> Result<()> {
         let mut saved = self.session.lock().unwrap();
         if restore || !self.db().try_exists()? {
@@ -393,6 +409,30 @@ mod tests {
             &serde_json::to_vec(&fixture())?,
         )?;
         Ok((tmp, s))
+    }
+    #[test]
+    fn backup_captures_latest_changes_and_preserves_previous_session() -> Result<()> {
+        let (_tmp, s) = setup()?;
+        let old = s.load(false)?.unwrap();
+        let folder = s.root.join("backups/before");
+        fs::create_dir(&folder)?;
+        let mut card = old["boards"][0]["cards"][0].clone();
+        card["title"] = json!("Última edición");
+        let mut root = old.clone();
+        root["references"] = json!([["n", "i"]]);
+        let mut patch = split(root)?;
+        patch.retain(|(key, _)| key == "root");
+        patch.push(("card:n".to_string(), card));
+        s.save(patch, false)?;
+        let latest = s.load(false)?.unwrap();
+        s.backup_for_update(&folder)?;
+        assert_eq!(Store::open(&folder.join("trama.sqlite3"))?, latest);
+        assert_ne!(old, latest);
+        assert_eq!(s.load(true)?.unwrap(), old);
+        assert_eq!(fs::read_dir(s.root.join("blobs"))?.count(), 1);
+        assert!(s.backup_for_update(&folder).is_err());
+        assert_eq!(s.load(false)?.unwrap(), latest);
+        Ok(())
     }
     #[test]
     fn round_trip_and_rollback() -> Result<()> {
