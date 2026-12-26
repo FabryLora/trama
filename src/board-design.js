@@ -1,0 +1,171 @@
+import { cardLabels, color, normalizeDesign, paintKeys, textSizes, uid } from './model.js';
+import { titleFonts } from './note-text.js';
+import { colorContrast, escapeHTML as html } from './views.js';
+import { icon } from './icons.js';
+
+const labels = { topLine: 'Línea superior', background: 'Fondo' };
+const example = [['Importante', '#DB424E'], ['Algo importante', '#E8BA37'], ['Nada importante', '#888B94']];
+
+function option(value, title, current) {
+  return `<option value="${html(value)}" ${value === current ? 'selected' : ''}>${html(title)}</option>`;
+}
+
+export function fontOptions(current) {
+  return option('', 'Predeterminada', current) + Object.keys(titleFonts).map(name => option(name, name, current)).join('');
+}
+
+function levelOptions(levels, current) {
+  return levels.map((level, i) => option(level.id, (i + 1) + ' · ' + level.name, current)).join('');
+}
+
+export function levelControls(board, card) {
+  const levels = board.design?.levels ?? [];
+  if (!levels.length) return `<button class="level-start" data-action="board-design">${icon('palette')} Definir jerarquía de color</button>`;
+  return `<div class="level-tools">
+    <button class="level-heading" data-action="board-design" title="Configurar colores y valores iniciales">${icon('palette')} Jerarquía de color ${icon('edit')}</button>
+    ${paintKeys.map(field => {
+      const id = card?.[field + 'Level'];
+      return `<label>${labels[field]}<span style="--level-color:${color(card?.[field]) || 'transparent'}">
+        <select data-level="${field}" aria-label="Nivel de ${labels[field]}">
+          ${option('', card ? 'Sin nivel' : 'Sin cambios', id)}${levelOptions(levels, id)}
+          ${card ? '' : option('clear', 'Quitar nivel', null)}
+        </select></span></label>`;
+    }).join('')}
+  </div>`;
+}
+
+function levelRow(level, index, count) {
+  const button = (op, title, glyph, disabled) => `<button type="button" class="icon-button" title="${title}" aria-label="${title}" data-op="${op}" ${disabled ? 'disabled' : ''}>${glyph}</button>`;
+  return `<div class="level-row" data-index="${index}">
+    <b>${index + 1}</b>
+    <input type="color" aria-label="Color del nivel ${index + 1}" value="${level.color}" data-prop="color">
+    <input aria-label="Nombre del nivel ${index + 1}" placeholder="Nombre del nivel" maxlength="48" required value="${html(level.name)}" data-prop="name">
+    ${button('up', 'Subir prioridad', '↑', index === 0)}
+    ${button('down', 'Bajar prioridad', '↓', index === count - 1)}
+    ${button('remove', 'Eliminar nivel', icon('trash'))}
+  </div>`;
+}
+
+function paintControl(levels, values, key) {
+  const current = values[key + 'Level'] || (values[key] ? 'custom' : '');
+  return `<label>${labels[key]}<span class="paint-control">
+    <select data-choice="${key}">
+      ${option('', 'Predeterminado', current)}
+      ${option('custom', 'Color propio', current)}
+      ${levelOptions(levels, current)}
+    </select>
+    <input type="color" data-custom="${key}" aria-label="Color de ${labels[key]}" value="${values[key] || '#686868'}" ${current === 'custom' ? '' : 'hidden'}>
+  </span></label>`;
+}
+
+export function editDesign(board, formDialog, save) {
+  const draft = normalizeDesign(board.design);
+  const { levels, defaults } = draft;
+  let type = 'note';
+  formDialog('Estilo del tablero', `<div class="board-design">
+    <h3>Jerarquía de color</h3>
+    <p>Ordená los niveles de mayor a menor prioridad. Los cambios de color se reflejan en las tarjetas vinculadas.</p>
+    <div class="level-rows"></div>
+    <div class="level-commands">
+      <button type="button" class="button button-subtle" data-op="add">${icon('plus')} Agregar nivel</button>
+      <button type="button" class="button button-subtle" data-op="example">Usar ejemplo</button>
+    </div>
+    <label class="design-check"><input type="checkbox" name="labels" ${draft.labels ? 'checked' : ''}> Mostrar nombre y posición en las tarjetas</label>
+    <h3>Tarjetas nuevas</h3>
+    <p>Elegí un tipo de tarjeta para personalizarlo. Podés configurar varios antes de guardar.</p>
+    <label>Tipo de tarjeta<select name="cardType">${Object.entries(cardLabels).map(([id, title]) => option(id, title, type)).join('')}</select></label>
+    <div class="default-fields"></div>
+    <div class="design-example"><div></div></div>
+  </div>`, () => {
+    if (levels.some(level => !level.name.trim())) throw Error('Poné un nombre a cada nivel.');
+    const names = levels.map(level => level.name.trim().toLocaleLowerCase('es'));
+    if (new Set(names).size !== levels.length) throw Error('Elegí un nombre diferente para cada nivel.');
+    save(draft);
+  });
+  const root = document.querySelector('dialog[open] .board-design');
+  const fields = root.querySelector('.default-fields');
+
+  function preview() {
+    const style = defaults[type] ?? {};
+    const sample = root.querySelector('.design-example div');
+    sample.textContent = cardLabels[type] + ' · Texto de ejemplo';
+    const chosen = key => levels.find(level => level.id === style[key + 'Level'])?.color || style[key];
+    const background = chosen('background');
+    sample.style.background = background || '';
+    sample.style.borderTopColor = chosen('topLine') || 'transparent';
+    sample.style.fontFamily = titleFonts[style.font] || '';
+    sample.style.fontSize = (style.textSize || 14) + 'px';
+    sample.style.color = !background ? '' : colorContrast(background) === 'light' ? '#202124' : '#FFFFFF';
+  }
+
+  function renderFields() {
+    const current = defaults[type] ?? {};
+    fields.innerHTML = paintKeys.map(key => paintControl(levels, current, key)).join('') +
+      `<label>Fuente<select data-style="font">${fontOptions(current.font)}</select></label>
+       <label>Tamaño<select data-style="textSize">${option('', 'Predeterminado', current.textSize)}
+         ${textSizes.map(px => option(String(px), px + ' px', String(current.textSize))).join('')}</select></label>`;
+    preview();
+  }
+
+  function renderLevels() {
+    root.querySelector('.level-rows').innerHTML = levels.map((level, index) => levelRow(level, index, levels.length)).join('');
+    root.querySelector('[data-op="example"]').hidden = levels.length > 0;
+    root.querySelector('[data-op="add"]').disabled = levels.length >= 24;
+    renderFields();
+  }
+
+  root.onclick = event => {
+    const op = event.target.closest('[data-op]')?.dataset.op;
+    if (!op) return;
+    const index = Number(event.target.closest('[data-index]')?.dataset.index);
+    if (op === 'example') {
+      for (const [name, hex] of example) levels.push({ id: uid(), name, color: hex });
+    } else if (op === 'add') {
+      levels.push({ id: uid(), name: '', color: '#5794DB' });
+    } else if (op === 'remove') {
+      const [removed] = levels.splice(index, 1);
+      for (const style of Object.values(defaults)) for (const key of paintKeys) {
+        if (style[key + 'Level'] === removed.id) {
+          delete style[key + 'Level'];
+          delete style[key];
+        }
+      }
+    } else {
+      const target = index + (op === 'up' ? -1 : 1);
+      [levels[index], levels[target]] = [levels[target], levels[index]];
+    }
+    renderLevels();
+    if (op === 'add') root.querySelector('.level-row:last-child [data-prop="name"]').focus();
+  };
+
+  root.oninput = ({ target }) => {
+    const { prop, choice, custom, style } = target.dataset;
+    if (prop) {
+      levels[target.closest('[data-index]').dataset.index][prop] = target.value;
+      renderFields();
+      return;
+    }
+    if (target.name === 'cardType') {
+      type = target.value;
+      renderFields();
+      return;
+    }
+    if (target.name === 'labels') {
+      draft.labels = target.checked;
+      return;
+    }
+    const values = defaults[type] ??= {};
+    if (style) values[style] = style === 'font' ? target.value : Number(target.value);
+    if (custom) values[custom] = target.value;
+    if (choice) {
+      const picker = fields.querySelector('[data-custom="' + choice + '"]');
+      picker.hidden = target.value !== 'custom';
+      delete values[choice];
+      delete values[choice + 'Level'];
+      if (!picker.hidden) values[choice] = picker.value;
+      else if (target.value) values[choice + 'Level'] = target.value;
+    }
+    preview();
+  };
+  renderLevels();
+}

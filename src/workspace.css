@@ -62,3 +62,43 @@ body:has(.viewport.is-connecting) .floating .side-tools{visibility:hidden}
 
 .native-window .window-header{padding-right:var(--gutter)}
 .native-window .viewer-header{padding-right:22px}
+
+/* Board palette and card defaults */
+.board-design,.level-tools,.level-rows{display:grid;gap:9px;min-width:0}
+.board-design h3{margin:0;font-size:14px}
+.board-design h3:not(:first-child){padding-top:14px;border-top:1px solid var(--line);margin-top:4px}
+.board-design p{font-size:12px;color:var(--muted);line-height:1.55;margin:0}
+.dialog:has(.board-design){width:min(530px,calc((100vw - 32px) / var(--ui-scale)))}
+.dialog:has(.board-design) .dialog-actions{position:sticky;bottom:-1px;z-index:1;background:var(--surface);padding:10px 0;border-top:1px solid var(--line)}
+.level-row{display:grid;grid-template-columns:17px 36px minmax(0,1fr) repeat(3,28px);gap:5px;align-items:center}
+.level-row b{font-size:11px;color:var(--muted);text-align:center}
+.level-row .icon-button{width:28px;height:30px;font-size:17px}
+.level-row .icon-button:disabled{opacity:.28}
+.level-row .icon-button[data-op=remove]:hover{color:var(--error)}
+.dialog .board-design input[type=color]{width:36px;height:36px;padding:3px;cursor:pointer}
+.board-design input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.board-design input[type=color]::-webkit-color-swatch{border:none;border-radius:4px}
+.level-commands,.paint-control{display:flex;align-items:center;gap:6px}
+.level-commands .button{font-size:12px;min-height:32px}
+.dialog .board-design .design-check{display:flex;align-items:center;gap:8px;margin-block:4px}
+.design-check input{accent-color:var(--accent)}
+.default-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.default-fields label,.paint-control select{min-width:0}
+.paint-control input{flex:none}
+.design-example{padding:12px;background:var(--canvas);border:1px solid var(--line);border-radius:9px;text-align:center}
+.design-example div{background:var(--surface);padding:10px 16px;border-top:4px solid transparent;box-shadow:var(--shadow);overflow-wrap:anywhere;max-height:120px;overflow:auto}
+.level-tools{margin-top:9px;border-top:1px solid var(--line);padding-top:8px}
+.level-heading,.level-start{display:flex;align-items:center;gap:6px;font:750 11px Manrope,sans-serif;text-align:left;color:var(--muted)}
+.level-heading:hover,.level-start:hover{color:var(--accent)}
+.level-start svg,.level-heading svg{width:14px;height:14px}
+.level-heading svg:last-child{margin-left:auto}
+.level-start{padding:7px;background:var(--surface-soft);border-radius:5px}
+.level-tools label{display:grid;gap:3px;font-weight:700;color:var(--muted);font-size:10px}
+.level-tools label span{position:relative;min-width:0}
+.level-tools label span:before{content:'';position:absolute;top:50%;left:9px;transform:translateY(-50%);width:10px;height:10px;border-radius:50%;background:var(--level-color);border:1px solid var(--border-strong);pointer-events:none}
+.level-tools select{color:var(--ink);font-size:11px;min-height:30px;padding:2px 2px 2px 24px;border:1px solid var(--border-strong);border-radius:6px;background:var(--surface-soft);width:100%}
+.card[data-card-font] :is(.note-body,.card-code pre,.card-code textarea,.inline-input,[data-inline-display],.task-text,.link-summary,.sheet-body,.calendar-info,.sprite-name,.ai-prompt textarea,.swatch){font-family:var(--card-font)}
+.level-badges{position:absolute;right:4px;bottom:calc(100% + 2px);display:flex;justify-content:flex-end;gap:4px;max-width:96%;pointer-events:none}
+.level-badges span{border-radius:4px;padding:0 6px;font:800 10px/15px Manrope,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:white;box-shadow:0 1px 3px #0002}
+.level-badges span[data-contrast=light]{color:#1f2023}
+@media(max-width:460px){.default-fields{grid-template-columns:1fr}.level-row{gap:2px}.level-commands{flex-wrap:wrap}}

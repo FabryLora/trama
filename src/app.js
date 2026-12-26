@@ -13,7 +13,8 @@ import { animate, motionEnabled } from './motion.js';
 import { openViewer } from './viewer.js';
 import { bindIconPicker, iconPickerMarkup } from './board-icons.js';
 import { archive, insertTemplate, restore, saveTemplate, tidyFrames, visibleBoard } from './collections.js';
-import { normalizeFrames, activeImage, ancestors, boardLimit, canvasCoordinate, cardLabels, cardLimit, cardSize, cloneSelection, color, combineImages, replaceGroup, connectionStyle, descendants, fieldLimit, localDay, makeCarousel, normalizePreview, pruneConnections, seed, stateFromJSON, syncTaskCompletion, taskLimit, uid, validDate, webUrl } from './model.js';
+import { editDesign, fontOptions, levelControls } from './board-design.js';
+import { applyDefaults, applyDesign, paintKeys, setLevel, syncLevels, textSizes, normalizeFrames, activeImage, ancestors, boardLimit, canvasCoordinate, cardLabels, cardLimit, cardSize, cloneSelection, color, combineImages, replaceGroup, connectionStyle, descendants, fieldLimit, localDay, makeCarousel, normalizePreview, pruneConnections, seed, stateFromJSON, syncTaskCompletion, taskLimit, uid, validDate, webUrl } from './model.js';
 import { boardIcon, breadcrumbs, calendarInfo, cardTitle, colorContrast, emptyBoard, escapeHTML as html, linkContent, linkDomain, overview, pendingItems, referenceBadge, renderCard, sidebar, typeLabel } from './views.js';
 import { drawConnectionDraft, renderConnectionLayer, updateConnectionAppearance, updateConnectionPaths } from './connections.js';
 import { cleanPastedText, titleFonts, hexTextColor, noteSizes, sanitizeNoteHTML } from './note-text.js';
@@ -405,11 +406,10 @@ function connectionInspector(edge) {
 }
 
 function textSizeTools(card) {
-  const sizes = [8, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64, 72];
   return `<label class="card-type-size">Texto de toda la tarjeta
     <select data-card-size aria-label="Tamaño de todo el texto">
       <option value="">Predeterminado</option>
-      ${sizes.map(px => `<option value="${px}" ${px === card.textSize ? 'selected' : ''}>${px} px</option>`).join('')}
+      ${textSizes.map(px => `<option value="${px}" ${px === card.textSize ? 'selected' : ''}>${px} px</option>`).join('')}
     </select></label>`;
 }
 
@@ -446,7 +446,7 @@ function noteStyleControls(card) {
       ${inspectorAction('remove-note-title', 'Quitar título', 'minus', card.title ? '' : 'hidden')}
     </div>
     <div class="text-options title-font-control">
-      ${selectField('Fuente del título', 'titleFont', Object.fromEntries(Object.keys(titleFonts).map(font => [font, font === 'Manrope' ? 'Manrope · igual al texto' : font])), card.titleFont || 'Manrope')}
+      ${selectField('Fuente del título', 'titleFont', Object.fromEntries(Object.keys(titleFonts).map(font => [font, (card.font || 'Manrope') === font ? font + ' · igual al texto' : font])), card.titleFont || card.font || 'Manrope')}
     </div>
     ${groups.map((buttons, index) => `<div class="text-styles">${buttons.map(([command, label, toggle]) => `<button type="button" class="icon-button text-style"
       data-note-command="${command}" aria-label="${label}" title="${label}" ${index ? 'data-note-body-only' : ''} ${toggle ? 'aria-pressed="false"' : ''}>${icon(command)}</button>`).join('')}</div>`).join('')}
@@ -493,7 +493,9 @@ function createCarousel() {
   const images = selectedImages();
   if (images.length < 2) return;
   change(() => {
-    selection = combineImages(activeBoard(), images).id;
+    const board = activeBoard();
+    const carousel = applyDefaults(board, combineImages(board, images));
+    selection = carousel.id;
     if (state.references?.length) {
       const ids = new Map();
       for (const board of state.boards) for (const card of board.cards) ids.set(card.id, card.id);
@@ -607,7 +609,8 @@ function groupTools(count) {
     ['left', 'Izquierda', 'alignLeft'], ['center', 'Centro horizontal', 'alignCenter'], ['right', 'Derecha', 'alignLeft'],
     ['top', 'Arriba', 'alignTop'], ['middle', 'Centro vertical', 'alignMiddle'], ['bottom', 'Abajo', 'alignTop'],
   ];
-  return `${inspectorAction('create-frame', 'Crear marco', 'grid')}
+  return `${levelControls(activeBoard())}
+    ${inspectorAction('create-frame', 'Crear marco', 'grid')}
     ${inspectorAction('save-group', 'Guardar plantilla', 'layers')}
     ${inspectorAction('group-board', 'Crear subtablero', 'folder')}
     ${images >= 2 ? inspectorAction('make-carousel', `Crear carrusel (${images})`, 'carousel') : ''}
@@ -833,6 +836,8 @@ function updateInspector() {
       ${colorField('background', 'Fondo', card.background, computedBackground(card), 'Restaurar fondo')}
       ${colorField('topLine', 'Línea superior', card.topLine, '#B45C44', 'Quitar línea superior')}
     </div>
+    ${levelControls(activeBoard(), card)}
+    <label class="card-type-size">Fuente de la tarjeta<select data-card-font>${fontOptions(card.font)}</select></label>
     ${textSizeTools(card)}
     ${card.type === 'note' ? noteStyleControls(card) : ''}
     ${card.type === 'carousel' ? carouselActions(card) : ''}
@@ -1353,7 +1358,7 @@ function render(resetView = false) {
 
 function cardMarkup(card) {
   return renderCard(card, state.boards, card.id === selection, groupSelection.has(card.id),
-    referenceSummary(card.id), lockedCards.has(card.id));
+    referenceSummary(card.id), lockedCards.has(card.id), activeBoard()?.design);
 }
 
 function updateHistoryButtons() {
@@ -1547,7 +1552,15 @@ function chooseColor(key, value) {
     if (card.colors[index] && card.colors[index] !== selected) change(() => { card.colors[index] = selected; });
     return;
   }
-  if (!Object.hasOwn(appearanceFields, key) || card[key] === selected) return;
+  if (!Object.hasOwn(appearanceFields, key)) return;
+  if (card[key + 'Level']) {
+    change(() => {
+      delete card[key + 'Level'];
+      card[key] = selected;
+    });
+    return;
+  }
+  if (card[key] === selected) return;
   change(() => { card[key] = selected; }, { refresh: () => {
     applyCardColor(key, selected);
     refreshColorField(key, selected);
@@ -1656,8 +1669,10 @@ function boardEditor(existing, parentId = null, placement, cards) {
     const card = { id: uid(), type: 'board', boardId: board.id, title: '', width: 295, ...squareFrame('board', 295), ...(placement ?? nextPosition()) };
     change(() => {
       const parent = state.boards.find((candidate) => candidate.id === parentId);
+      applyDefaults(parent, card);
       if (cards) {
         board.cards = cards;
+        for (const item of cards) syncLevels(item);
         board.connections = replaceGroup(parent, cards, card);
         const children = new Set(cards.filter(item => item.type === 'board').map(item => item.boardId));
         for (const child of state.boards) {
@@ -1891,6 +1906,7 @@ function commitImageSize(input) {
 function insertCard(board, type, values, placement) {
   const width = 295;
   const card = { id: uid(), type, width, ...squareFrame(type, width), ...(placement ?? nextPosition()), ...values };
+  applyDefaults(board, card);
   change(() => { board.cards.push(card); selection = card.id; }, { reveal: !placement });
   if (type === 'note') focusNote(card.id);
   return card;
@@ -1918,6 +1934,7 @@ function createFromTool(type, placement) {
     const position = placement ?? nextPosition();
     const card = { id: uid(), type, title: '', boardId: child.id, width: 295, ...squareFrame(type, 295), ...position };
     change(() => {
+      applyDefaults(board, card);
       state.boards.push(child);
       board.cards.push(card);
       selection = card.id;
@@ -2624,7 +2641,7 @@ async function addMedia(files, request) {
     });
   } else if (results.length && request.carousel) {
     if (board.cards.length >= cardLimit) return toast('El tablero admite hasta 2000 tarjetas.');
-    const card = makeCarousel(results, request);
+    const card = applyDefaults(board, makeCarousel(results, request));
     change(() => {
       board.cards.push(card);
       if (board.id === state.active) selection = card.id;
@@ -2640,6 +2657,7 @@ async function addMedia(files, request) {
     if (board.cards.length + results.length > cardLimit) return toast('El tablero admite hasta 2000 tarjetas.');
     let y = request.y;
     for (const card of results) {
+      applyDefaults(board, card);
       Object.assign(card, { x: request.x, y: canvasCoordinate(y) });
       y += card.frameHeight + 21;
     }
@@ -3132,7 +3150,17 @@ const actions = {
   'add-menu': (button) => openMenu(button, [
     ...Object.entries(insertableCards).map(([type, tool]) => entry(tool.action, cardLabels[type], tool.icon)),
   ]),
+  'board-design': () => {
+    const board = activeBoard();
+    if (!board) return;
+    commitTaskDrafts();
+    editDesign(board, formDialog, design => {
+      change(() => applyDesign(board, design));
+      toast('Estilo guardado en ' + board.title + '.');
+    });
+  },
   'board-menu': (button) => openMenu(button, [
+    ...(activeBoard() ? [entry('board-design', 'Estilo del tablero', 'palette')] : []),
     ...(activeBoard() ? [entry('edit-board', 'Editar tablero', 'edit'), entry('new-subboard', 'Nuevo subtablero', 'folder'), null] : []),
     ...(activeBoard() ? [entry('saved-views', 'Vistas guardadas', 'bookmark')] : []),
     ...(activeBoard() ? [entry('placement-mode', $('placement-mode').title, floatingTools ? 'sidebar' : 'layers')] : []),
@@ -3158,7 +3186,7 @@ const actions = {
     const field = button.dataset.field;
     const edge = activeConnection();
     if (edge && field === 'wire') change(() => { edge.color = ''; });
-    if (card && Object.hasOwn(appearanceFields, field)) change(() => { delete card[field]; });
+    if (card && Object.hasOwn(appearanceFields, field)) change(() => setLevel(card, field, null));
   },
   'fit-content': (_button, card) => {
     if (card?.frameHeight) change(() => { delete card.frameHeight; });
@@ -3280,6 +3308,26 @@ inspector.addEventListener('input', (event) => editConnectionField(event.target,
 
 inspector.addEventListener('change', (event) => {
   const input = event.target;
+  if (paintKeys.includes(input.dataset.level)) {
+    const cards = groupSelection.size ? selectedCards() : [findCard(selection)].filter(Boolean);
+    if (!input.value && groupSelection.size) return;
+    const level = activeBoard().design.levels.find(item => item.id === input.value);
+    if (!cards.length || (!level && input.value && input.value !== 'clear')) return;
+    change(() => {
+      for (const card of cards) setLevel(card, input.dataset.level, level);
+    });
+    return;
+  }
+  if (input.hasAttribute('data-card-font')) {
+    const card = findCard(selection);
+    if (!card) return;
+    change(() => {
+      if (Object.hasOwn(titleFonts, input.value)) card.font = input.value;
+      else delete card.font;
+      if (card.type === 'note') delete card.titleFont;
+    });
+    return;
+  }
   if (input.name === 'titleFont' && Object.hasOwn(titleFonts, input.value)) {
     const card = findCard(selection);
     if (card?.type !== 'note') return;
@@ -3432,6 +3480,7 @@ document.addEventListener('paste', event => {
   viewport.focus({ preventScroll: true });
   fitMode = null;
   change(() => {
+    for (const copy of copies) syncLevels(copy, board.design?.levels);
     board.cards.push(...copies);
     board.connections.push(...edges);
     addReferences(copyReferences(copiedCards.references, cards, copies));

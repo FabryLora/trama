@@ -244,6 +244,10 @@ function normalizeCard(raw, local) {
   const topLine = color(raw.topLine);
   if (Number.isFinite(raw.textSize)) c.textSize = number(raw.textSize, 14, 8, 72);
   if (local && typeof raw.folderPath === 'string' && /^[a-z]:\\[^\0]*$/i.test(raw.folderPath)) c.folderPath = raw.folderPath;
+  if (typeof raw.font === 'string' && Object.hasOwn(titleFonts, raw.font)) c.font = raw.font;
+  for (const field of paintKeys) {
+    if (typeof raw[field + 'Level'] === 'string') c[field + 'Level'] = string(raw[field + 'Level'], 100);
+  }
   if (background) c.background = background;
   if (topLine) c.topLine = topLine;
   switch (c.type) {
@@ -356,6 +360,70 @@ export function normalizeViews(raw) {
   });
 }
 
+export const paintKeys = ['topLine', 'background'];
+export const textSizes = [8, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 48, 56, 64, 72];
+
+export function setLevel(card, field, level) {
+  if (level) {
+    card[field + 'Level'] = level.id;
+    card[field] = level.color;
+  } else {
+    delete card[field + 'Level'];
+    delete card[field];
+  }
+}
+
+// The resolved color travels with copied cards, even outside their board.
+export function syncLevels(card, levels = []) {
+  for (const field of paintKeys) {
+    const key = field + 'Level';
+    if (!card[key]) continue;
+    const level = levels.find(item => item.id === card[key]);
+    if (level) card[field] = level.color;
+    else delete card[key];
+  }
+}
+
+export function normalizeDesign(raw) {
+  const levels = [];
+  const seen = new Set();
+  for (const item of Array.isArray(raw?.levels) ? raw.levels : []) {
+    const name = string(item?.name, 48).trim();
+    const id = string(item?.id, 100);
+    const hex = color(item?.color);
+    if (!name || !hex || !id || id === 'clear' || id === 'custom' || seen.has(id)) continue;
+    seen.add(id);
+    levels.push({ id, name, color: hex });
+    if (levels.length === 24) break;
+  }
+  const defaults = {};
+  for (const type of Object.keys(cardLabels)) {
+    const style = raw?.defaults?.[type];
+    if (!style) continue;
+    const entry = {};
+    if (typeof style.font === 'string' && Object.hasOwn(titleFonts, style.font)) entry.font = style.font;
+    if (textSizes.includes(style.textSize)) entry.textSize = style.textSize;
+    for (const field of paintKeys) {
+      const level = levels.find(item => item.id === style[field + 'Level']);
+      if (level) setLevel(entry, field, level);
+      else if (color(style[field])) entry[field] = color(style[field]);
+    }
+    if (Object.keys(entry).length) defaults[type] = entry;
+  }
+  return { levels, defaults, labels: raw?.labels !== false };
+}
+
+export function applyDesign(board, design) {
+  board.design = normalizeDesign(design);
+  for (const card of board.cards) syncLevels(card, board.design.levels);
+}
+
+export function applyDefaults(board, card) {
+  const defaults = board?.design?.defaults?.[card.type];
+  if (defaults) Object.assign(card, defaults);
+  return card;
+}
+
 export function normalizeFrames(frames, ids) {
   const used = new Set();
   const result = [];
@@ -393,8 +461,10 @@ export function stateFromJSON(json, { local = false } = {}) {
     if (boardIds.has(id)) throw new Error('El archivo contiene tableros repetidos.');
     boardIds.add(id);
     const cards = board.cards.map((card) => normalizeCard(card, local)).filter(Boolean);
+    const design = board.design ? normalizeDesign(board.design) : null;
     const originalIds = new Map();
     for (const card of cards) {
+      syncLevels(card, design?.levels);
       const originalId = card.id;
       if (cardIds.has(card.id)) card.id = uid();
       cardIds.add(card.id);
@@ -409,6 +479,7 @@ export function stateFromJSON(json, { local = false } = {}) {
       ...(Array.isArray(board.views) ? { views: normalizeViews(board.views) } : {}),
       icon: boardIcons.includes(board.icon) ? board.icon : 'folder', cards,
       connections: normalizeConnections(board.connections, originalIds),
+      ...(design ? { design } : {}),
       ...(Array.isArray(board.frames) ? { frames: normalizeFrames(board.frames, originalIds) } : {}),
     };
   });

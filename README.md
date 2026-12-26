@@ -1,6 +1,13 @@
-# Trama 2.5
+# Trama 2.6
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
+
+## Estilo de cada tablero
+
+- Abrí **Estilo del tablero** con la paleta junto al zoom o desde el menú de tres puntos del tablero. Usá **Agregar nivel** para elegir nombres y colores propios o **Usar ejemplo** para empezar con rojo, amarillo y gris. Las flechas cambian la prioridad. Podés ocultar el nombre y la posición de los niveles en las tarjetas.
+- Al seleccionar una o varias tarjetas, elegí un nivel para la **Línea superior**, el **Fondo** o ambos. Si cambiás el color de un nivel se actualizan las tarjetas vinculadas a él. Un color manual desvincula solo esa parte. Si eliminás un nivel, se conserva el último color de las tarjetas que lo usaban.
+- En **Tarjetas nuevas** elegí el tipo, la fuente, el tamaño y los colores. Podés usar niveles o colores propios. Las siguientes tarjetas de ese tipo se crean con ese estilo. Las copias y las plantillas conservan el formato original. Al pasar a un tablero sin ese nivel conservan su color como color manual.
+- La configuración se guarda por tablero y viaja con el tablero exportado.
 
 ## Papelera, marcos y plantillas
 

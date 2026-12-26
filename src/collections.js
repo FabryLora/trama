@@ -1,4 +1,4 @@
-import { boardLimit, cardLimit, cloneSelection, normalizeFrames } from './model.js';
+import { syncLevels, boardLimit, cardLimit, cloneSelection, normalizeFrames } from './model.js';
 import { copyReferences, referencesIn } from './references.js';
 
 export function tidyFrames(board) {
@@ -56,6 +56,7 @@ export function restore(state, entry) {
   state.boards.push(...boards);
   for (const part of fragments) {
     const board = targets.get(part.id);
+    for (const card of part.cards) syncLevels(card, board.design?.levels);
     board.cards.push(...part.cards);
     const ids = new Map(board.cards.map(c => [c.id, c.id]));
     board.connections.push(...part.connections.filter(e => ids.has(e.from) && ids.has(e.to)));
@@ -89,6 +90,7 @@ export function insertTemplate(state, board, template, point) {
   const { copies, edges } = cloneSelection(cards, connections,
     point.x - Math.min(...cards.map(c => c.x)), point.y - Math.min(...cards.map(c => c.y)));
   const ids = new Map(cards.map((c,i) => [c.id, copies[i].id]));
+  for (const card of copies) syncLevels(card, board.design?.levels);
   board.cards.push(...copies);
   board.connections.push(...edges);
   const links = copyReferences(references, cards, copies);

@@ -344,7 +344,17 @@ export function referenceBadge({ count, title }) {
     ${icon('link')}<span>${html(label)}</span></button>`;
 }
 
-export function renderCard(card, boards, selected, grouped, reference, locked = false) {
+function levelBadges(card, design) {
+  if (!design?.labels || (!card.topLineLevel && !card.backgroundLevel)) return '';
+  const matches = design.levels.filter(level => level.id === card.topLineLevel || level.id === card.backgroundLevel);
+  if (!matches.length) return '';
+  return `<span class="level-badges">${matches.map(level => {
+    const label = (design.levels.indexOf(level) + 1) + ' · ' + level.name;
+    return `<span title="${html(label)}" data-contrast="${colorContrast(level.color)}" style="background:${level.color}">${html(label)}</span>`;
+  }).join('')}</span>`;
+}
+
+export function renderCard(card, boards, selected, grouped, reference, locked = false, design) {
   const title = cardTitle(card, boards);
   const linked = ['link', 'board'].includes(card.type);
   const selectionClass = selected ? ' is-selected' : grouped ? ' is-group-selected' : '';
@@ -359,7 +369,7 @@ export function renderCard(card, boards, selected, grouped, reference, locked = 
       break;
     case 'note':
       body = `<div class="card-inner note-content">
-        <h3 class="note-field note-title" style="font-family:${html(titleFonts[card.titleFont] || titleFonts.Manrope)}" data-note-field="title" contenteditable="${selected}" role="textbox" aria-label="Título de la nota"
+        <h3 class="note-field note-title" style="font-family:${html(titleFonts[card.titleFont] || titleFonts[card.font] || titleFonts.Manrope)}" data-note-field="title" contenteditable="${selected}" role="textbox" aria-label="Título de la nota"
           data-placeholder="Título" ${card.title ? '' : 'hidden data-empty'}>${card.titleHtml || html(card.title)}</h3>
         <div class="note-field note-body" data-note-field="body" contenteditable="${selected}" role="textbox" aria-multiline="true" aria-label="Texto de la nota" data-placeholder="Escribí una nota…" ${card.body ? '' : 'data-empty'}>${card.bodyHtml || html(card.body)}</div>
       </div>`;
@@ -422,16 +432,17 @@ export function renderCard(card, boards, selected, grouped, reference, locked = 
       body = linkedCard(card, title, boards);
   }
   const appearance = [
+    card.font && `--card-font:${html(titleFonts[card.font])}`,
     card.textSize && `--text-size:${card.textSize}px`,
     card.background && `--custom-background:${card.background}`,
     card.topLine && `--top-line:${card.topLine}`,
     card.frameHeight && `--frame-height:${card.frameHeight}px`,
   ].filter(Boolean).join(';');
   return `<article${locked ? ' inert' : ''} class="${classes}${card.frameHeight ? ' is-sized' : ''}" data-card="${html(card.id)}" aria-label="${html(title)}" tabindex="0"
-    ${card.textSize ? 'data-text-size' : ''}
+    ${card.font ? 'data-card-font' : ''} ${card.textSize ? 'data-text-size' : ''}
     ${card.borderless ? 'data-borderless' : ''}
     ${card.background ? `data-contrast="${colorContrast(card.background)}"` : ''}
-    style="left:${card.x}px;top:${card.y}px;width:${card.width}px;${appearance}">${body}
+    style="left:${card.x}px;top:${card.y}px;width:${card.width}px;${appearance}">${levelBadges(card, design)}${body}
     ${card.folderPath ? `<button type="button" class="card-folder-link" data-action="open-folder" title="Abrir carpeta · ${html(card.folderPath)}" aria-label="Abrir carpeta vinculada">${icon('folder')}</button>` : ''}
     ${reference ? referenceBadge(reference) : ''}
     <button class="selection-handle connect-handle" type="button" data-handle="connect" aria-label="Conectar tarjeta" aria-haspopup="menu" title="Clic para elegir conexión · Arrastrá para crear una flecha"></button>
