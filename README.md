@@ -1,6 +1,15 @@
-# Trama 2.6
+# Trama 2.7
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
+
+## Crear un tablero con el asistente local
+
+1. Abrí **Asistente local** desde la barra izquierda o **Crear tablero con IA** desde el menú de tres puntos. Requiere [Ollama](https://ollama.com/download/windows) en ejecución en esta PC y un modelo de texto descargado. Si lo abrís después de Trama, pulsá el botón para volver a buscar modelos.
+2. Elegí el modelo, escribí tu pedido o usá un ejemplo. Probá con «Armá un viaje de 10 días a Japón con itinerario, presupuesto en yenes y tareas». Pulsá **Generar propuesta** o **Ctrl + Enter**.
+3. Revisá la propuesta. Podés escribir «Agregá una lista para el equipaje» y pulsar **Ajustar propuesta**. Con **Detener** se cancela la generación. Cerrar la ventana descarta el borrador.
+4. Pulsá **Crear tablero** para guardarlo como tablero nuevo. Cada sección es un marco que podés mover o plegar. Las notas, tareas, fichas, fechas, paletas y enlaces se editan como las demás tarjetas. Podés deshacer la creación en un paso.
+
+Trama consulta Ollama en esta PC mediante `127.0.0.1:11434`. Para generar usa el pedido y, al ajustar, el borrador del asistente. Tus otros tableros quedan fuera de la consulta. El asistente trabaja sin acceso a la web y crea tarjetas de enlace solo con direcciones HTTPS que incluyas en el pedido. Verificá fechas, importes y sumas generados por el modelo.
 
 ## Estilo de cada tablero
 

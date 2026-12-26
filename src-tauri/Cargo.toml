@@ -1,6 +1,6 @@
 [package]
 name = "trama"
-version = "2.6.0"
+version = "2.7.0"
 edition = "2021"
 rust-version = "1.90"
 build = "build.rs"
@@ -9,6 +9,7 @@ build = "build.rs"
 tauri-build = "2"
 
 [dependencies]
+tokio = { version = "1", features = ["rt"] }
 tauri = { version = "2", features = ["protocol-asset", "custom-protocol"] }
 tauri-plugin-single-instance = "2"
 webview2-com = "0.39"

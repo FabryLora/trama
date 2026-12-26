@@ -1,0 +1,68 @@
+.dialog:has(.planner) {
+  width:min(630px,calc(100vw / var(--ui-scale) - 32px));
+  container-type:inline-size;
+}
+.dialog:has(.plan-preview:not([hidden])) {width:min(970px,calc(100vw / var(--ui-scale) - 32px))}
+.planner {display:grid;gap:14px;min-width:0}
+.plan-engine,.plan-examples,.plan-actions,.plan-preview header,.plan-preview small {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.plan-engine {font-size:12px;color:var(--muted);font-weight:680}
+.plan-engine>svg {color:var(--accent);width:19px;height:19px}
+.plan-engine span {margin-right:auto}
+.dialog .plan-engine select {width:auto;max-width:58%;min-height:30px;padding:4px 8px;font-size:12px}
+.dialog .planner textarea {resize:vertical;min-height:76px;max-height:28vh;font:550 14px/1.55 Manrope,sans-serif;padding:13px}
+.planner textarea:focus {outline:2px solid var(--focus);outline-offset:1px}
+.plan-examples,.plan-actions {flex-wrap:wrap}
+.plan-examples .button {font-size:11px;min-height:29px;border-radius:16px}
+.plan-actions {justify-content:flex-end}
+.plan-actions [data-reset] {margin-right:auto}
+.plan-status {font-size:12px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.plan-status.failed {color:var(--error);font-weight:700}
+.generating .plan-status::before {
+  content:"";
+  display:inline-block;
+  width:10px;
+  height:10px;
+  margin-right:7px;
+  vertical-align:middle;
+  border:2px solid var(--line);
+  border-top-color:var(--accent);
+  border-radius:50%;
+  animation:plan-spin .85s linear infinite;
+}
+@keyframes plan-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.generating .plan-status::before{animation:none}}
+[data-reduce-motion] .generating .plan-status::before {animation:none}
+.plan-preview {
+  min-width:0;
+  overflow:auto;
+  max-height:clamp(180px,calc(90vh / var(--ui-scale) - 375px),540px);
+  padding:16px;
+  border-radius:11px;
+  background:var(--canvas);
+  border:1px solid var(--line);
+  overflow-wrap:anywhere;
+}
+.plan-preview header {justify-content:space-between}
+.plan-preview header span {font-size:11px;white-space:nowrap;color:var(--quiet)}
+.plan-preview h3 {margin:0;font-size:18px;line-height:1.35}
+.plan-columns {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:14px}
+.plan-columns:has(section:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.plan-columns h4 {font-size:13px;margin:12px 0 8px}
+.plan-columns article {padding:12px;margin-top:10px;background:var(--surface);box-shadow:var(--shadow);border-top:3px solid var(--section-color)}
+.plan-columns small {color:var(--quiet);font-size:10px;font-weight:700;margin-bottom:5px;gap:5px}
+.plan-columns svg {width:13px;height:13px}
+.dialog .plan-preview p,.plan-preview ul {font:520 12px/1.55 Manrope,sans-serif;margin:5px 0 0;color:var(--muted);white-space:pre-line}
+.plan-preview ul {padding-left:16px;list-style:square}
+.plan-preview li+li {margin-top:4px}
+.plan-colors {display:flex;margin-top:8px}
+.plan-colors i {flex:1;height:25px}
+@container (width < 720px) {.plan-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (width < 550px) {
+  .plan-columns,.plan-columns:has(section:nth-child(2):last-child){grid-template-columns:minmax(0,1fr)}
+  .plan-engine{flex-wrap:wrap}
+  .plan-actions .button{font-size:11px}
+}

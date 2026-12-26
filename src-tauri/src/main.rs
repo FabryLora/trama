@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod assistant;
 mod codex;
 mod files;
 mod preview;
@@ -94,12 +95,22 @@ fn process(window: WebviewWindow, op: String, data: Value) -> Result<Value> {
             window.destroy()?;
             Ok(Value::Null)
         }
+        "cancelPlan" => {
+            assistant::cancel(arg("id")?);
+            Ok(Value::Null)
+        }
         "catalog" | "connect" | "generate" | "cancel" | "cancelLogin" => codex::call(&op, &data),
         _ => anyhow::bail!("Operación desconocida"),
     }
 }
 #[tauri::command]
 async fn call(window: WebviewWindow, op: String, data: Value) -> Result<Value, String> {
+    if op == "localModels" {
+        return assistant::models().await.map_err(|err| err.to_string());
+    }
+    if op == "planBoard" {
+        return assistant::plan(data).await.map_err(|err| err.to_string());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         process(window, op, data).map_err(|e| format!("{e:#}"))
     })

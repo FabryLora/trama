@@ -1,4 +1,6 @@
 import { copyReferences, mapReferences, referenceIndex, referencesIn } from './references.js';
+import { openAssistant } from './assistant.js';
+import { arrangePlan } from './board-plan.js';
 import { canvasMap } from './minimap.js';
 import { setupUpdates } from './updates.js';
 import { rows, difference, reverseEdit, createWriter } from './workspace-store.js';
@@ -2955,7 +2957,34 @@ function editFrame(button) {
   });
 }
 
+function createPlannedBoard(board) {
+  if (!storageReadable) throw Error('Recuperá el espacio antes de crear un tablero.');
+  if (state.boards.length >= boardLimit) throw Error('El espacio admite hasta 300 tableros.');
+  const measure = document.createElement('div');
+  measure.style.visibility = 'hidden';
+  measure.innerHTML = board.cards.map(card => renderCard(card, [], false, false)).join('');
+  document.body.append(measure);
+  try {
+    arrangePlan(board, new Map([...measure.children].map(el => [el.dataset.card, el.offsetHeight])));
+  } finally {
+    measure.remove();
+  }
+  if (activeBoard()) boardCameras.set(state.active, fitMode ? { fitMode } : captureCamera());
+  change(() => {
+    state.boards.push(board);
+    state.active = board.id;
+    selection = selectedConnection = connectingFrom = null;
+    groupSelection.clear();
+  }, { resetView: true });
+  fit('all');
+  toast('Tablero creado con ' + board.cards.length + ' tarjetas. Deshacé con ' + shortcutName('undo') + '.');
+}
+
 const actions = {
+  'ai-board': () => {
+    commitTaskDrafts();
+    openAssistant(api, showDialog, createPlannedBoard);
+  },
   'select-frame': editFrame,
   'create-frame': createFrame,
   'save-group': saveGroup,
@@ -3160,6 +3189,7 @@ const actions = {
     });
   },
   'board-menu': (button) => openMenu(button, [
+    entry('ai-board', 'Crear tablero con IA', 'spark'),
     ...(activeBoard() ? [entry('board-design', 'Estilo del tablero', 'palette')] : []),
     ...(activeBoard() ? [entry('edit-board', 'Editar tablero', 'edit'), entry('new-subboard', 'Nuevo subtablero', 'folder'), null] : []),
     ...(activeBoard() ? [entry('saved-views', 'Vistas guardadas', 'bookmark')] : []),
