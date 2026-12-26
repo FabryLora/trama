@@ -344,7 +344,7 @@ export function referenceBadge({ count, title }) {
     ${icon('link')}<span>${html(label)}</span></button>`;
 }
 
-export function renderCard(card, boards, selected, grouped, reference) {
+export function renderCard(card, boards, selected, grouped, reference, locked = false) {
   const title = cardTitle(card, boards);
   const linked = ['link', 'board'].includes(card.type);
   const selectionClass = selected ? ' is-selected' : grouped ? ' is-group-selected' : '';
@@ -427,7 +427,7 @@ export function renderCard(card, boards, selected, grouped, reference) {
     card.topLine && `--top-line:${card.topLine}`,
     card.frameHeight && `--frame-height:${card.frameHeight}px`,
   ].filter(Boolean).join(';');
-  return `<article class="${classes}${card.frameHeight ? ' is-sized' : ''}" data-card="${html(card.id)}" aria-label="${html(title)}" tabindex="0"
+  return `<article${locked ? ' inert' : ''} class="${classes}${card.frameHeight ? ' is-sized' : ''}" data-card="${html(card.id)}" aria-label="${html(title)}" tabindex="0"
     ${card.textSize ? 'data-text-size' : ''}
     ${card.borderless ? 'data-borderless' : ''}
     ${card.background ? `data-contrast="${colorContrast(card.background)}"` : ''}

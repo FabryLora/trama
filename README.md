@@ -1,6 +1,13 @@
-# Trama 2.4
+# Trama 2.5
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
+
+## Papelera, marcos y plantillas
+
+- **Papelera** en el panel de tableros permite recuperar tarjetas, selecciones y tableros con sus subtableros, incluso al volver a abrir la aplicación. Si también eliminaste el tablero de origen, restauralo primero. Las flechas y referencias se recuperan cuando ambos extremos existen. Podés quitar elementos de la papelera con confirmación.
+- Seleccioná varias tarjetas con **Mayús + clic** o arrastrando sobre el lienzo y elegí **Crear marco**. Arrastrá el nombre para mover el conjunto, usá el botón **−** para plegar y **+** para desplegar. **Bloquear** evita mover el marco y editar sus tarjetas. El número selecciona sus miembros. La **×** quita el marco y conserva el contenido. Cada tarjeta admite un marco.
+- Con varias tarjetas seleccionadas, elegí **Guardar plantilla** y asignale un nombre. Abrí **Plantillas** en el panel o junto al zoom para insertar una copia en el centro de la vista. Se conservan las posiciones relativas, las flechas y referencias internas y los marcos completos. Los accesos a subtableros siguen apuntando al original.
+- La papelera y las plantillas se guardan en el espacio local. Los archivos de intercambio de tableros incluyen los marcos y el contenido activo. Para trasladar también la biblioteca y la papelera, conservá la base local y sus carpetas de medios juntas.
 
 ## Navegación en tableros grandes
 

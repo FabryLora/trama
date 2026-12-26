@@ -12,7 +12,8 @@ import { icon } from './icons.js';
 import { animate, motionEnabled } from './motion.js';
 import { openViewer } from './viewer.js';
 import { bindIconPicker, iconPickerMarkup } from './board-icons.js';
-import { activeImage, ancestors, boardLimit, canvasCoordinate, cardLabels, cardLimit, cardSize, cloneSelection, color, combineImages, replaceGroup, connectionStyle, descendants, fieldLimit, localDay, makeCarousel, normalizePreview, pruneConnections, seed, stateFromJSON, syncTaskCompletion, taskLimit, uid, validDate, webUrl } from './model.js';
+import { archive, insertTemplate, restore, saveTemplate, tidyFrames, visibleBoard } from './collections.js';
+import { normalizeFrames, activeImage, ancestors, boardLimit, canvasCoordinate, cardLabels, cardLimit, cardSize, cloneSelection, color, combineImages, replaceGroup, connectionStyle, descendants, fieldLimit, localDay, makeCarousel, normalizePreview, pruneConnections, seed, stateFromJSON, syncTaskCompletion, taskLimit, uid, validDate, webUrl } from './model.js';
 import { boardIcon, breadcrumbs, calendarInfo, cardTitle, colorContrast, emptyBoard, escapeHTML as html, linkContent, linkDomain, overview, pendingItems, referenceBadge, renderCard, sidebar, typeLabel } from './views.js';
 import { drawConnectionDraft, renderConnectionLayer, updateConnectionAppearance, updateConnectionPaths } from './connections.js';
 import { cleanPastedText, titleFonts, hexTextColor, noteSizes, sanitizeNoteHTML } from './note-text.js';
@@ -58,6 +59,7 @@ let saveVersion = 0;
 let storageReadable = true;
 let menuAnchor;
 let renderedBoardId;
+let lockedCards = new Set();
 let draggedTool;
 let themePreference = null;
 let uiScale = 1;
@@ -201,6 +203,13 @@ function setGroupSelection(ids = new Set()) {
 }
 
 function select(id, group) {
+  const folded = id && activeBoard()?.frames?.find(f => f.collapsed && f.members.includes(id));
+  if (folded) change(() => { folded.collapsed = false; });
+  if (lockedCards.has(id) && findCard(id)) {
+    centerCard(findCard(id));
+    toast('Desbloqueá el marco para editar la tarjeta.');
+    return;
+  }
   if (selection !== id) {
     commitTaskDrafts();
     setCardSelected(selection, false);
@@ -598,7 +607,9 @@ function groupTools(count) {
     ['left', 'Izquierda', 'alignLeft'], ['center', 'Centro horizontal', 'alignCenter'], ['right', 'Derecha', 'alignLeft'],
     ['top', 'Arriba', 'alignTop'], ['middle', 'Centro vertical', 'alignMiddle'], ['bottom', 'Abajo', 'alignTop'],
   ];
-  return `${inspectorAction('group-board', 'Crear subtablero', 'folder')}
+  return `${inspectorAction('create-frame', 'Crear marco', 'grid')}
+    ${inspectorAction('save-group', 'Guardar plantilla', 'layers')}
+    ${inspectorAction('group-board', 'Crear subtablero', 'folder')}
     ${images >= 2 ? inspectorAction('make-carousel', `Crear carrusel (${images})`, 'carousel') : ''}
     <h3 class="tool-caption">Alinear</h3>
     <div class="align-tools">${alignments.map(([mode, label, glyph]) =>
@@ -688,12 +699,13 @@ function deleteGroup() {
   if (!count) return;
   selectedCards().forEach(cancelAiImage);
   change(() => {
+    archive(state, count + ' tarjetas · ' + board.title, [], groupSelection);
     board.cards = board.cards.filter(card => !groupSelection.has(card.id));
     groupSelection.clear();
     pruneConnections(board);
     pruneReferences();
   });
-  toast(`${count} tarjetas eliminadas. Deshacé con ${shortcutName('undo')}.`);
+  toast(`${count} tarjetas en la papelera. Deshacé con ${shortcutName('undo')}.`);
 }
 
 let floatingTools = true;
@@ -963,8 +975,9 @@ const mapPanel = $('canvas-map');
 const refreshMap = canvasMap($('map-preview'), () => {
   const board = activeBoard();
   const cards = [];
-  for (const el of stage.querySelectorAll('.card')) {
-    cards.push({ id: el.dataset.card, x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth,
+  for (const el of stage.querySelectorAll('.card,.canvas-frame')) {
+    if (el.hasAttribute('data-frame') && !board?.frames?.[el.dataset.frame]?.collapsed) continue;
+    cards.push({ id: el.dataset.card ?? board.frames[el.dataset.frame].members[0], x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth,
       height: el.offsetHeight, selected: el.dataset.card === selection || groupSelection.has(el.dataset.card),
       color: el.style.getPropertyValue('--top-line') });
   }
@@ -1038,7 +1051,7 @@ function openViews() {
 }
 
 function cardBounds() {
-  const cards = stage.querySelectorAll('.card');
+  const cards = stage.querySelectorAll('.card,.canvas-frame');
   if (!cards.length) return null;
   const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (const card of cards) {
@@ -1052,6 +1065,7 @@ function cardBounds() {
 }
 
 function layoutWorld() {
+  layoutFrames();
   if (!activeBoard()) return;
   refreshMap();
   queueVisibility();
@@ -1162,7 +1176,7 @@ function inView(card, area) {
     (card.x <= area.right && card.y <= area.bottom && card.x + card.width >= area.left && card.y + cardHeight(card) >= area.top);
 }
 function shell(card) {
-  return `<article class="card${groupSelection.has(card.id) ? ' is-group-selected' : ''}" data-sleeping data-card="${html(card.id)}"
+  return `<article class="card${groupSelection.has(card.id) ? ' is-group-selected' : ''}" ${lockedCards.has(card.id) ? 'inert' : ''} data-sleeping data-card="${html(card.id)}"
     style="left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${cardHeight(card)}px;visibility:hidden"></article>`;
 }
 function hydrateCard(el) {
@@ -1192,7 +1206,7 @@ function queueVisibility() {
     const area = visibleArea();
     let changed = false;
     const nodes = stage.querySelectorAll('.card');
-    board.cards.forEach((card, i) => {
+    visibleBoard(board).cards.forEach((card, i) => {
       const el = nodes[i];
       if (!el || el.dataset.card !== card.id) return;
       if (inView(card, area)) {
@@ -1316,9 +1330,16 @@ function render(resetView = false) {
   if (connectingFrom !== selection) connectingFrom = null;
   noteRange = null;
   const area = visibleArea();
-  const cards = board.cards.map(card => inView(card, area) || (!card.frameHeight && !measured.has(card.id) && card.type !== 'image')
+  const visible = visibleBoard(board);
+  lockedCards = new Set(board.frames?.filter(f => f.locked).flatMap(f => f.members));
+  if (groupSelection.size) {
+    const available = new Set(visible.cards.map(card => card.id));
+    groupSelection = new Set([...groupSelection].filter(id => !lockedCards.has(id) && available.has(id)));
+  }
+  const cards = visible.cards.map(card => inView(card, area) || (!card.frameHeight && !measured.has(card.id) && card.type !== 'image')
     ? cardMarkup(card) : shell(card));
-  renderStage(board.id, board.cards.length ? renderConnectionLayer(board, state.boards) + cards.join('') : emptyBoard);
+  renderStage(board.id, board.cards.length ? (board.frames ?? []).map(frameMarkup).join('') + renderConnectionLayer(visible, state.boards) + cards.join('') : emptyBoard);
+
   for (const [id, job] of linkJobs) {
     const loading = cardElement(id)?.querySelector('.link-loading');
     if (loading && findCard(id)?.url === job.url) loading.hidden = false;
@@ -1331,7 +1352,8 @@ function render(resetView = false) {
 }
 
 function cardMarkup(card) {
-  return renderCard(card, state.boards, card.id === selection, groupSelection.has(card.id), referenceSummary(card.id));
+  return renderCard(card, state.boards, card.id === selection, groupSelection.has(card.id),
+    referenceSummary(card.id), lockedCards.has(card.id));
 }
 
 function updateHistoryButtons() {
@@ -1344,6 +1366,11 @@ function change(update, options = {}) {
   editHistoryField = null;
   const before = rows(state, snapshot);
   update();
+  if (!options.refresh) {
+    for (const board of state.boards) {
+      if (board.frames?.length) tidyFrames(board);
+    }
+  }
   snapshot = rows(state, before);
   const patch = difference(snapshot, before);
   if (patch.length) {
@@ -1394,7 +1421,10 @@ function navigate(id) {
 }
 
 function revealSelection() {
-  const card = cardElement(selection);
+  revealElement(cardElement(selection));
+}
+
+function revealElement(card) {
   if (!card) return;
   const bounds = viewport.getBoundingClientRect();
   const box = card.getBoundingClientRect();
@@ -1985,12 +2015,13 @@ function deleteCard(card) {
   const board = activeBoard();
   cancelAiImage(card);
   change(() => {
+    archive(state, cardTitle(card, state.boards) + ' · ' + board.title, [], [card.id]);
     board.cards = board.cards.filter((item) => item.id !== card.id);
     pruneConnections(board);
     pruneReferences();
     selection = null;
   });
-  toast('Tarjeta eliminada. Podés deshacer el cambio con ' + shortcutName('undo') + '.');
+  toast('Tarjeta enviada a la papelera. Deshacé con ' + shortcutName('undo') + '.');
 }
 
 function codexMessage(error) {
@@ -2173,13 +2204,14 @@ function deleteBoard() {
   if (!board) return;
   const ids = new Set(descendants(state.boards, board.id).map((item) => item.id));
   const subboards = ids.size > 1 ? ' Se incluirán sus subtableros.' : '';
-  showDialog('Eliminar tablero', `<p>Se eliminará «${html(board.title)}» junto con sus tarjetas.${subboards}</p>
+  showDialog('Eliminar tablero', `<p>Se moverá «${html(board.title)}» a la papelera junto con sus tarjetas.${subboards}</p>
     <div class="dialog-actions"><button class="button button-subtle" data-action="close-dialog">Cancelar</button>
     <button class="button button-danger" id="confirm-delete">Eliminar</button></div>`);
   $('confirm-delete').addEventListener('click', () => {
     dialog.close();
     for (const job of aiJobs.values()) if (ids.has(job.boardId)) void api.codexCancelImage(job.id).catch(() => {});
     change(() => {
+      archive(state, 'Tablero · ' + board.title, state.boards.filter(b => ids.has(b.id)), []);
       state.boards = state.boards.filter((item) => !ids.has(item.id));
       for (const item of state.boards) {
         item.cards = item.cards.filter((card) => !ids.has(card.boardId));
@@ -2190,7 +2222,7 @@ function deleteBoard() {
       selection = null;
       selectedConnection = null;
     }, { resetView: true });
-    toast('Tablero eliminado. Podés deshacer el cambio con ' + shortcutName('undo') + '.');
+    toast('Tablero enviado a la papelera. Deshacé con ' + shortcutName('undo') + '.');
   });
 }
 
@@ -2718,6 +2750,7 @@ async function importBoards() {
     for (const board of imported.boards) {
       if (board.iconImage) board.iconImage = await storeImage(board.iconImage);
       board.id = ids.get(board.id);
+      if (board.frames) board.frames = normalizeFrames(board.frames, cardIds);
       board.parentId = ids.get(board.parentId) || null;
       for (const card of board.cards) {
         card.id = cardIds.get(card.id);
@@ -2744,7 +2777,176 @@ async function importBoards() {
   }
 }
 
+function namedGroup(title, initial, saveName) {
+  formDialog(title, textField('Nombre', 'name', initial, 64, true), data => {
+    const name = data.get('name').trim();
+    if (!name) throw Error('Escribí un nombre.');
+    saveName(name);
+  });
+}
+
+function saveGroup() {
+  const board = activeBoard();
+  const cards = selectedCards();
+  if (!cards.length) return;
+  if (cards.some(card => aiJobs.has(card.id))) return toast('Esperá a que termine la generación de imágenes.');
+  commitTaskDrafts();
+  namedGroup('Guardar plantilla', '', name => {
+    change(() => saveTemplate(state, board, cards, name));
+    toast('Plantilla guardada en este espacio.');
+  });
+}
+
+function library(kind) {
+  const trash = kind === 'trash';
+  commitTaskDrafts();
+  const title = trash ? 'Papelera' : 'Plantillas';
+  const items = state[kind] ?? [];
+  const hint = trash ? 'Las tarjetas vuelven a su posición original. Los elementos se conservan hasta que los quites.'
+    : 'Seleccioná varias tarjetas y elegí «Guardar plantilla». Los accesos a subtableros apuntan al original.';
+  showDialog(title, `<p>${hint}</p><div class="collection-list">${items.map((item, index) => {
+    const detail = trash ? new Date(item.date).toLocaleString('es-AR') : item.cards.length + ' tarjetas';
+    return `<div class="collection-item"><div><strong>${html(item.title)}</strong><small>${html(detail)}</small></div>
+      <button class="button button-subtle" data-use="${index}" ${!trash && !activeBoard() ? 'disabled title="Abrí un tablero para insertar"' : ''}>${trash ? 'Restaurar' : 'Insertar'}</button>
+      <button class="icon-button" data-remove="${index}" aria-label="Eliminar" title="Eliminar">${icon('trash')}</button></div>`;
+  }).join('') || '<p>Todavía no hay elementos.</p>'}</div>`);
+  for (const button of dialogContent.querySelectorAll('[data-use]')) {
+    button.onclick = () => {
+      const item = items[button.dataset.use];
+      try {
+        if (trash) {
+          change(() => {
+            state.active = restore(state, item);
+            selection = selectedConnection = null;
+            groupSelection.clear();
+          }, { resetView: true });
+        } else {
+          const view = cameraRect();
+          const point = { x: view.x + view.width / 2 - (Math.max(...item.cards.map(c => c.x + c.width)) - Math.min(...item.cards.map(c => c.x))) / 2,
+            y: view.y + view.height / 2 - (Math.max(...item.cards.map(c => c.y + cardHeight(c))) - Math.min(...item.cards.map(c => c.y))) / 2 };
+          change(() => {
+            const copies = insertTemplate(state, activeBoard(), item, point);
+            selection = selectedConnection = null;
+            groupSelection = new Set(copies.map(c => c.id));
+          });
+        }
+        dialog.close();
+        toast(trash ? 'Contenido restaurado.' : 'Plantilla insertada.');
+      } catch (error) {
+        errorMessage(error.message);
+      }
+    };
+  }
+  function errorMessage(message) {
+    let error = dialogContent.querySelector('.dialog-error');
+    if (!error) {
+      error = document.createElement('p');
+      error.className = 'dialog-error';
+      dialogContent.querySelector('.collection-list').before(error);
+    }
+    error.textContent = message;
+  }
+  for (const button of dialogContent.querySelectorAll('[data-remove]')) {
+    button.onclick = () => {
+      const index = Number(button.dataset.remove);
+      showDialog('Eliminar de ' + title, `<p>¿Quitar «${html(items[index].title)}» de ${title}?</p>
+        <div class="dialog-actions"><button class="button button-subtle" id="keep-item">Cancelar</button>
+        <button class="button button-danger" id="remove-item">Eliminar</button></div>`);
+      $('keep-item').onclick = () => library(kind);
+      $('remove-item').onclick = () => {
+        change(() => items.splice(index, 1));
+        library(kind);
+      };
+    };
+  }
+}
+
+function createFrame() {
+  const board = activeBoard();
+  const members = selectedCards().map(c => c.id);
+  if (members.length < 2) return;
+  if (board.frames?.some(frame => frame.members.some(id => groupSelection.has(id)))) {
+    return toast('Quitá el marco anterior antes de reagrupar esas tarjetas.');
+  }
+  namedGroup('Crear marco', '', name => {
+    change(() => {
+      (board.frames ??= []).push({ name, members, locked: false, collapsed: false });
+      groupSelection.clear();
+    });
+    revealElement(stage.querySelector(`[data-frame="${board.frames.length - 1}"] .frame-bar`));
+  });
+}
+
+function frameMarkup(frame, index) {
+  const button = (action, label, glyph) => `<button class="icon-button" data-action="${action}" title="${label}" aria-label="${label}">${icon(glyph)}</button>`;
+  return `<section class="canvas-frame" data-frame="${index}">
+    <div class="frame-bar">
+      ${button('fold-frame', frame.collapsed ? 'Desplegar' : 'Plegar', frame.collapsed ? 'plus' : 'minus')}
+      <strong title="${html(frame.name)}">${html(frame.name)}</strong><button class="frame-count" title="Seleccionar tarjetas" data-action="select-frame">${frame.members.length}</button>
+      <button class="frame-lock" data-action="lock-frame" aria-pressed="${frame.locked}" title="${frame.locked ? 'Desbloquear' : 'Bloquear'}">${frame.locked ? 'Bloqueado' : 'Bloquear'}</button>
+      ${button('rename-frame', 'Renombrar', 'edit')}
+      ${button('remove-frame', 'Quitar marco y conservar tarjetas', 'close')}
+    </div></section>`;
+}
+
+function layoutFrames() {
+  const board = activeBoard();
+  if (!board?.frames?.length) return;
+  const nodes = new Map(Array.from(stage.querySelectorAll('.card'), node => [node.dataset.card, node]));
+  const cards = new Map(board.cards.map(card => [card.id, card]));
+  for (const element of stage.querySelectorAll('.canvas-frame')) {
+    const frame = board?.frames?.[element.dataset.frame];
+    if (!frame) continue;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const id of frame.members) {
+      const el = nodes.get(id);
+      const card = cards.get(id);
+      if (!card) continue;
+      const x = el?.offsetLeft ?? card.x, y = el?.offsetTop ?? card.y;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x + (el?.offsetWidth || card.width));
+      bottom = Math.max(bottom, y + (el?.offsetHeight || cardHeight(card)));
+    }
+    Object.assign(element.style, { left: (left - 16) + 'px', top: (top - 52) + 'px',
+      width: (frame.collapsed ? 310 : Math.max(310, right - left + 32)) + 'px',
+      height: (frame.collapsed ? 36 : bottom - top + 68) + 'px' });
+  }
+}
+
+function editFrame(button) {
+  const frames = activeBoard().frames;
+  const index = Number(button.closest('[data-frame]').dataset.frame);
+  const frame = frames[index];
+  if (button.dataset.action === 'select-frame') {
+    if (frame.locked) return toast('Desbloqueá el marco para seleccionar sus tarjetas.');
+    if (frame.collapsed) change(() => { frame.collapsed = false; });
+    if (frame.members.length === 1) select(frame.members[0]);
+    else select(null, new Set(frame.members));
+    return;
+  }
+  if (button.dataset.action === 'rename-frame') {
+    namedGroup('Renombrar marco', frame.name, name => change(() => { frame.name = name; }));
+    return;
+  }
+  select(null);
+  change(() => {
+    if (button.dataset.action === 'remove-frame') frames.splice(index, 1);
+    else if (button.dataset.action === 'lock-frame') frame.locked = !frame.locked;
+    else frame.collapsed = !frame.collapsed;
+  });
+}
+
 const actions = {
+  'select-frame': editFrame,
+  'create-frame': createFrame,
+  'save-group': saveGroup,
+  'open-trash': () => library('trash'),
+  'open-templates': () => library('templates'),
+  'fold-frame': editFrame,
+  'lock-frame': editFrame,
+  'rename-frame': editFrame,
+  'remove-frame': editFrame,
   'placement-mode': () => {
     floatingTools = !floatingTools;
     placementButton();
@@ -3403,7 +3605,7 @@ function marqueePreview(current, position) {
   const right = Math.max(current.point.x, position.x);
   const bottom = Math.max(current.point.y, position.y);
   const targets = new Set();
-  for (const el of stage.querySelectorAll('.card')) {
+  for (const el of stage.querySelectorAll('.card:not([inert])')) {
     if (el.offsetLeft < right && el.offsetLeft + el.offsetWidth > left
       && el.offsetTop < bottom && el.offsetTop + el.offsetHeight > top) targets.add(el);
   }
@@ -3425,9 +3627,13 @@ function movePreview(current, position) {
   const edgeY = dy < 0 ? current.minY : current.maxY;
   current.end = { dx: canvasCoordinate(edgeX + dx) - edgeX, dy: canvasCoordinate(edgeY + dy) - edgeY };
   for (const { card, el } of current.members) {
+    if (!el) continue;
     el.style.left = `${card.x + current.end.dx}px`;
     el.style.top = `${card.y + current.end.dy}px`;
     el.classList.add('is-dragging');
+  }
+  if (current.frameElement && !current.members[0].el) {
+    current.frameElement.style.translate = current.end.dx + 'px ' + current.end.dy + 'px';
   }
   layoutWorld();
 }
@@ -3446,6 +3652,7 @@ viewport.addEventListener('pointerdown', (event) => {
     viewport.setPointerCapture(event.pointerId);
     return;
   }
+  if (el?.inert) return;
   if (card && event.shiftKey && !connectingFrom && !event.target.closest('input,textarea,button,label,video,[contenteditable="true"]')) {
     event.preventDefault();
     const ids = new Set(selection ? [selection] : groupSelection);
@@ -3458,6 +3665,18 @@ viewport.addEventListener('pointerdown', (event) => {
   }
   const handle = event.target.closest('[data-handle]');
   const start = { id: event.pointerId, el, card, x: event.clientX, y: event.clientY, point: pointInStage(event), moved: false };
+  const bar = event.target.closest('.frame-bar');
+  if (bar && !event.target.closest('button')) {
+    event.preventDefault();
+    const frame = activeBoard().frames[bar.parentElement.dataset.frame];
+    if (frame.locked) return toast('Desbloqueá el marco para moverlo.');
+    select(null);
+    const members = frame.members.map(id => ({ card: findCard(id), el: cardElement(id) }));
+    const xs = members.map(m => m.card.x), ys = members.map(m => m.card.y);
+    interaction = { ...start, mode: 'card', members, frameElement: bar.parentElement,
+      minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+    return;
+  }
   if (handle && card) {
     event.preventDefault();
     select(card.id);
@@ -3563,7 +3782,7 @@ document.addEventListener('pointermove', (event) => {
     resizePreview(current, position);
     return;
   }
-  if (!current.grouped && current.members.length === 1 && activeImage(current.card)?.src) {
+  if (!current.frameElement && !current.grouped && current.members.length === 1 && activeImage(current.card)?.src) {
     current.sheetTarget = document.elementsFromPoint(event.clientX, event.clientY)
       .find(el => el.classList.contains('card-spritesheet') && stage.contains(el));
     highlightSheet(current.sheetTarget);
@@ -3603,6 +3822,10 @@ function endInteraction(event, redraw = true) {
     return;
   }
   if (current.mode === 'pan') return positionTools();
+  if (current.frameElement && event.type !== 'pointerup') {
+    if (redraw) render();
+    return;
+  }
   if (current.sheetTarget) {
     highlightSheet(null);
     const sheet = findCard(current.sheetTarget.dataset.card);
@@ -3818,7 +4041,8 @@ document.addEventListener('keydown', (event) => {
   }
   if (command === 'all' && activeBoard()?.cards.length) {
     event.preventDefault();
-    const ids = activeBoard().cards.map(item => item.id);
+    const ids = Array.from(stage.querySelectorAll('.card:not([inert])'), el => el.dataset.card);
+    if (!ids.length) return;
     if (ids.length > 1) select(null, new Set(ids));
     else select(ids[0]);
     return;

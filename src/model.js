@@ -356,6 +356,28 @@ export function normalizeViews(raw) {
   });
 }
 
+export function normalizeFrames(frames, ids) {
+  const used = new Set();
+  const result = [];
+  if (!Array.isArray(frames)) return result;
+  for (const frame of frames) {
+    if (!Array.isArray(frame?.members)) continue;
+    const members = [];
+    for (const key of frame.members) {
+      const id = ids.get(key);
+      if (id && !used.has(id)) {
+        members.push(id);
+        used.add(id);
+      }
+    }
+    if (members.length) result.push({
+      name: string(frame.name, 64).trim() || 'Marco', members,
+      collapsed: Boolean(frame.collapsed), locked: Boolean(frame.locked),
+    });
+  }
+  return result;
+}
+
 export function stateFromJSON(json, { local = false } = {}) {
   const raw = JSON.parse(json);
   if (!raw || raw.version !== 1 || !Array.isArray(raw.boards) || raw.boards.length > boardLimit) {
@@ -387,6 +409,7 @@ export function stateFromJSON(json, { local = false } = {}) {
       ...(Array.isArray(board.views) ? { views: normalizeViews(board.views) } : {}),
       icon: boardIcons.includes(board.icon) ? board.icon : 'folder', cards,
       connections: normalizeConnections(board.connections, originalIds),
+      ...(Array.isArray(board.frames) ? { frames: normalizeFrames(board.frames, originalIds) } : {}),
     };
   });
   for (const board of boards) {
@@ -398,7 +421,9 @@ export function stateFromJSON(json, { local = false } = {}) {
   }
   const references = referencesIn(raw.references, boards);
   return { version: 1, active: boardIds.has(raw.active) ? raw.active : null, boards,
-    ...(references.length ? { references } : {}) };
+    ...(references.length ? { references } : {}),
+    ...(local && Array.isArray(raw.trash) ? { trash: raw.trash } : {}),
+    ...(local && Array.isArray(raw.templates) ? { templates: raw.templates } : {}) };
 }
 
 export function descendants(boards, rootId) {
