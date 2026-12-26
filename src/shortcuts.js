@@ -1,4 +1,6 @@
 const commands = {
+  minimap: ['Mostrar u ocultar minimapa', 'm'],
+  views: ['Vistas guardadas', 'ctrl+shift+m'],
   search: ['Buscar', 'ctrl+k'],
   referenceBack: ['Volver de una referencia', 'alt+arrowleft'],
   focus: ['Modo foco', 'f8'],

@@ -1,4 +1,5 @@
 import { copyReferences, mapReferences, referenceIndex, referencesIn } from './references.js';
+import { canvasMap } from './minimap.js';
 import { setupUpdates } from './updates.js';
 import { rows, difference, reverseEdit, createWriter } from './workspace-store.js';
 import { mediaURL, storeImage, detachImages } from './media.js';
@@ -930,6 +931,112 @@ function toggleConnectionMode(card) {
   cardElement(card.id)?.focus({ preventScroll: true });
 }
 
+function cameraRect() {
+  return { x: (viewport.scrollLeft - stage.offsetLeft - panX) / zoom,
+    y: (viewport.scrollTop - stage.offsetTop - panY) / zoom,
+    width: viewport.clientWidth / zoom, height: viewport.clientHeight / zoom };
+}
+
+function captureCamera() {
+  const view = cameraRect();
+  return { x: view.x + view.width / 2, y: view.y + view.height / 2, zoom };
+}
+
+function moveCamera(x, y) {
+  zoomMotion?.cancel();
+  fitMode = null;
+  panCanvas(viewport.clientWidth / 2 + viewport.scrollLeft - stage.offsetLeft - x * zoom,
+    viewport.clientHeight / 2 + viewport.scrollTop - stage.offsetTop - y * zoom);
+}
+
+function restoreCamera(view) {
+  zoomMotion?.cancel();
+  zoom = view.zoom;
+  fitMode = null;
+  layoutWorld();
+  viewport.scrollTo(0, 0);
+  moveCamera(view.x, view.y);
+}
+
+const boardCameras = new Map();
+const mapPanel = $('canvas-map');
+const refreshMap = canvasMap($('map-preview'), () => {
+  const board = activeBoard();
+  const cards = [];
+  for (const el of stage.querySelectorAll('.card')) {
+    cards.push({ id: el.dataset.card, x: el.offsetLeft, y: el.offsetTop, width: el.offsetWidth,
+      height: el.offsetHeight, selected: el.dataset.card === selection || groupSelection.has(el.dataset.card),
+      color: el.style.getPropertyValue('--top-line') });
+  }
+  $('map-count').textContent = cards.length + (cards.length === 1 ? ' tarjeta' : ' tarjetas');
+  return { cards, view: cameraRect(), connections: board?.connections || [] };
+}, moveCamera, stepZoom);
+
+function showMap(visible) {
+  mapPanel.hidden = !visible;
+  $('toggle-map').setAttribute('aria-pressed', String(visible));
+  if (visible) refreshMap();
+  else if (mapPanel.contains(document.activeElement)) $('toggle-map').focus({ preventScroll: true });
+  try { localStorage.setItem('trama.minimap', String(visible)); } catch { /* Session only */ }
+}
+
+function editView(board, existing) {
+  const current = captureCamera();
+  const name = existing?.title || 'Vista ' + ((board.views?.length || 0) + 1);
+  formDialog(existing ? 'Cambiar nombre de la vista' : 'Guardar vista',
+    textField('Nombre de la vista', 'title', name, 60, true), data => {
+      const title = data.get('title').trim();
+      if (!title) throw new Error('Escribí un nombre para la vista.');
+      if (board.views?.some(view => view !== existing && normalizeSearch(view.title) === normalizeSearch(title))) {
+        throw new Error('Ya hay una vista con ese nombre.');
+      }
+      if (existing) change(() => { existing.title = title; });
+      else change(() => (board.views ??= []).push({ title, ...current }));
+      toast('Vista guardada.');
+    });
+  dialogContent.querySelector('input').select();
+}
+
+function openViews() {
+  const board = activeBoard();
+  if (!board) return;
+  const views = board.views || [];
+  showDialog('Vistas guardadas', `<div class="saved-views">
+    ${views.map((view, i) => `<div class="saved-view">
+      <button class="saved-target" data-view-index="${i}" title="${html(view.title)}">
+        ${icon('bookmark')}<strong>${html(view.title)}</strong><small>${Number((view.zoom * 100).toPrecision(3))} %</small>
+      </button>
+      <button type="button" class="icon-button" title="Cambiar nombre" aria-label="Cambiar nombre de ${html(view.title)}" data-view-edit="${i}">${icon('edit')}</button>
+      <button type="button" class="icon-button" title="Eliminar vista" aria-label="Eliminar vista ${html(view.title)}" data-view-remove="${i}">${icon('trash')}</button>
+    </div>`).join('') || '<p>Guardá esta parte del lienzo para volver a la misma posición y al mismo zoom.</p>'}
+    </div>
+    <div class="dialog-actions"><button type="button" id="save-view" class="button button-primary">${icon('plus')} Guardar vista actual</button></div>`);
+  $('save-view').onclick = () => {
+    if (views.length === 50) return toast('El tablero admite 50 vistas. Quitá una para poder añadir otra.');
+    editView(board);
+  };
+  dialogContent.querySelector('.saved-views').onclick = event => {
+    const button = event.target.closest('button');
+    if (!button || board !== activeBoard()) return;
+    const { viewIndex, viewEdit, viewRemove } = button.dataset;
+    if (viewEdit !== undefined) return editView(board, views[viewEdit]);
+    if (viewRemove !== undefined) {
+      change(() => { views.splice(Number(viewRemove),1); });
+      openViews();
+      return;
+    }
+    const view = views[viewIndex];
+    if (!view) return;
+    dialog.close();
+    rememberJump();
+    select(null);
+    restoreCamera(view);
+    updateReferenceBack();
+    viewport.focus({ preventScroll: true });
+  };
+  dialogContent.querySelector('.saved-target')?.focus();
+}
+
 function cardBounds() {
   const cards = stage.querySelectorAll('.card');
   if (!cards.length) return null;
@@ -946,6 +1053,7 @@ function cardBounds() {
 
 function layoutWorld() {
   if (!activeBoard()) return;
+  refreshMap();
   queueVisibility();
   const bounds = cardBounds();
   const gutter = stage.offsetLeft;
@@ -965,6 +1073,7 @@ function layoutWorld() {
 }
 
 function panCanvas(x, y) {
+  refreshMap();
   queueVisibility();
   panX = x;
   panY = y;
@@ -1108,6 +1217,7 @@ function queueVisibility() {
   });
 }
 viewport.addEventListener('scroll', queueVisibility);
+viewport.addEventListener('scroll', refreshMap);
 
 function renderStage(boardId, markup) {
   const previous = [...stage.children];
@@ -1170,6 +1280,7 @@ function render(resetView = false) {
     }
   }
   updateReferenceBack();
+  $('saved-views').classList.toggle('has-views', Boolean(board?.views?.length));
   if (interaction && interaction.mode !== 'pan') {
     endInteraction({ pointerId: interaction.id, type: 'pointercancel' }, false);
   }
@@ -1270,11 +1381,15 @@ function navigate(id) {
   if (id && !state.boards.some((board) => board.id === id)) return;
   if (id === state.active) return;
   commitTaskDrafts();
+  if (activeBoard()) boardCameras.set(state.active, fitMode ? { fitMode } : captureCamera());
   state.active = id;
   selection = null;
   selectedConnection = null;
   connectingFrom = null;
   render(true);
+  const previous = boardCameras.get(id);
+  if (previous?.zoom) restoreCamera(previous);
+  else if (previous?.fitMode === 'all') fit('all');
   void save();
 }
 
@@ -2220,10 +2335,7 @@ function updateReferenceBack() {
   back.title = board ? 'Volver a ' + board.title + ' (' + shortcutName('referenceBack') + ')' : '';
 }
 
-function followReference(id) {
-  const target = referencedCards.get(id);
-  if (!target) return toast('La tarjeta de destino ya no está disponible.');
-  if (dialog.open) dialog.close();
+function rememberJump() {
   commitTaskDrafts();
   zoomMotion?.cancel();
   referenceHistory.push({
@@ -2231,6 +2343,13 @@ function followReference(id) {
     left: viewport.scrollLeft, top: viewport.scrollTop, selection, group: [...groupSelection],
   });
   if (referenceHistory.length > 100) referenceHistory.shift();
+}
+
+function followReference(id) {
+  const target = referencedCards.get(id);
+  if (!target) return toast('La tarjeta de destino ya no está disponible.');
+  if (dialog.open) dialog.close();
+  rememberJump();
   navigate(target.board.id);
   select(id);
   updateReferenceBack();
@@ -2307,6 +2426,8 @@ function search() {
 }
 
 function refreshShortcutLabels() {
+  $('toggle-map').title = 'Minimapa (' + shortcutName('minimap') + ')';
+  $('saved-views').title = 'Vistas guardadas (' + shortcutName('views') + ')';
   $('reference-back').querySelector('kbd').textContent = shortcutName('referenceBack');
   document.querySelector('[data-action="search"] kbd').textContent = shortcutName('search');
   document.querySelector('.canvas-hint kbd').textContent = shortcutName('pan');
@@ -2337,6 +2458,8 @@ function showHelp() {
     ['Vincular por referencia', 'Clic en el punto superior'],
     ['Volver de una referencia', shortcutName('referenceBack')],
     ['Cambiar el tamaño', 'Arrastrar la esquina inferior'],
+    ['Mostrar u ocultar el minimapa', shortcutName('minimap')],
+    ['Vistas guardadas', shortcutName('views')],
     ['Mover el lienzo', 'Botón central o ' + shortcutName('pan')],
     ['Acercar o alejar', 'Ctrl + rueda'],
   ];
@@ -2699,6 +2822,8 @@ const actions = {
   'center-card': (_button, card) => centerCard(card),
   'zoom-in': () => stepZoom(1),
   'zoom-out': () => stepZoom(-1),
+  'toggle-map': () => showMap(mapPanel.hidden),
+  'saved-views': openViews,
   'zoom-reset': () => smoothZoom(() => setZoom(1)),
   fit: () => smoothZoom(() => fit('all')),
   'add-note': () => createFromTool('note'),
@@ -2807,6 +2932,7 @@ const actions = {
   ]),
   'board-menu': (button) => openMenu(button, [
     ...(activeBoard() ? [entry('edit-board', 'Editar tablero', 'edit'), entry('new-subboard', 'Nuevo subtablero', 'folder'), null] : []),
+    ...(activeBoard() ? [entry('saved-views', 'Vistas guardadas', 'bookmark')] : []),
     ...(activeBoard() ? [entry('placement-mode', $('placement-mode').title, floatingTools ? 'sidebar' : 'layers')] : []),
     entry('tour', 'Recorrido guiado', 'help'), entry('shortcuts', 'Personalizar atajos', 'edit'),
     entry('pending', 'Ver pendientes', 'calendar'),
@@ -3672,6 +3798,11 @@ document.addEventListener('keydown', (event) => {
     actions.focus();
     return;
   }
+  if (activeBoard() && ['minimap','views'].includes(command)) {
+    event.preventDefault();
+    if (!event.repeat) actions[command === 'views' ? 'saved-views' : 'toggle-map']();
+    return;
+  }
   if (command === 'center' && selection) {
     event.preventDefault();
     if (!event.repeat) centerCard(findCard(selection));
@@ -3786,6 +3917,7 @@ try {
   document.documentElement.toggleAttribute('data-reduce-motion', localStorage.getItem(motionKey) === 'true');
   floatingTools = localStorage.getItem('trama-floating-tools') !== 'false';
   placementButton();
+  if (localStorage.getItem('trama.minimap') === 'true') showMap(true);
   const storedTheme = localStorage.getItem(themeKey);
   if (storedTheme === 'dark' || storedTheme === 'light') themePreference = storedTheme;
   showWorkspace(localStorage.getItem(workspaceKey) !== 'true');

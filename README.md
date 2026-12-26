@@ -1,6 +1,12 @@
-# Trama 2.3
+# Trama 2.4
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
+
+## Navegación en tableros grandes
+
+- Tocá **M** o el mapa junto al zoom para ver todo el tablero. Hacé clic en la zona que te interesa, arrastrá el marco o usá las flechas con el mapa enfocado. La rueda ajusta el zoom. Trama dibuja las posiciones de las tarjetas y sus conexiones, incluidas las que están fuera de pantalla.
+- Con **Ctrl + Mayús + M** o el marcador junto al zoom, abrí **Vistas guardadas** y elegí **Guardar vista actual**. Podés guardar hasta 50 posiciones con nombre por tablero, cambiarles el nombre y eliminarlas. **Alt + ←** vuelve al punto anterior. Las vistas viajan con el respaldo y la exportación del tablero.
+- Durante la sesión, cada tablero recuerda dónde estabas al cambiar a otro. Podés restablecer el encuadre con **Ajustar a la ventana**.
 
 ## Actualizaciones en Windows
 

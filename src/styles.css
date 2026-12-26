@@ -420,6 +420,25 @@ h1{font:800 clamp(23px,2vw,32px)/1.25 Manrope,sans-serif;letter-spacing:-.036em;
 .empty-board p{margin:0;font-size:13px}
 .canvas-controls,.canvas-hint{position:absolute;bottom:16px;display:flex;align-items:center}
 .canvas-controls{right:19px;gap:2px;padding:3px 5px;background:var(--paper);border:1px solid var(--border-strong);border-radius:9px;box-shadow:var(--shadow)}
+.canvas-controls #toggle-map[aria-pressed="true"],#saved-views.has-views{color:var(--accent)}
+.canvas-controls #toggle-map[aria-pressed="true"]{background:var(--accent-bg)}
+#canvas-map{position:absolute;right:0;bottom:calc(100% + 9px);width:clamp(164px,21cqw,249px);max-width:calc(95cqw / var(--ui-scale));border-radius:12px;background:var(--paper);border:1px solid var(--border-strong);box-shadow:var(--shadow);overflow:hidden}
+#canvas-map header{display:flex;align-items:center;gap:8px;padding:5px 5px 5px 11px;border-bottom:1px solid var(--line)}
+#canvas-map header strong{font-size:11px;font-weight:800}
+#canvas-map header small{font-size:10px;color:var(--quiet)}
+#canvas-map header .icon-button{margin-left:auto;width:23px;height:23px}
+#map-preview{display:block;width:100%;height:clamp(77px,15vh,148px);background:var(--canvas);color:var(--muted);--map-card:var(--muted);touch-action:none;cursor:crosshair;outline-offset:-3px}
+#map-preview:active{cursor:grabbing}
+.canvas-controls:has(#canvas-map:not([hidden])){z-index:8}
+@container(max-width:570px){.canvas-area .canvas-hint{display:none}}
+.saved-views{display:grid;gap:3px;max-height:44vh;overflow:auto;margin-bottom:14px;scrollbar-width:thin}
+.saved-view{display:flex;align-items:center;gap:4px}
+.saved-target{display:flex;flex:1;align-items:center;gap:9px;min-width:0;text-align:left;padding:10px;border-radius:8px}
+.saved-target strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
+.saved-target small{margin-left:auto;color:var(--quiet);font-size:11px}
+.saved-target svg{width:16px;height:16px;flex:none;color:var(--accent)}
+.saved-target:is(:hover,:focus-visible){background:var(--hover)}
+.saved-view [data-view-remove]:hover{color:var(--error)}
 .canvas-controls .icon-button{width:29px;height:28px}
 .canvas-controls .toolbar-divider{margin:0 3px}
 .zoom-label{min-width:43px;height:28px;font-size:11px;font-weight:850;color:var(--ink);border-radius:5px}

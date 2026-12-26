@@ -345,6 +345,17 @@ export function ancestors(boards, board) {
   return parents;
 }
 
+export function normalizeViews(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 50).flatMap(view => {
+    const title = string(view?.title, 60).trim();
+    if (!title || !Number.isFinite(view.x) || !Number.isFinite(view.y) ||
+        !Number.isFinite(view.zoom) || view.zoom <= 0) return [];
+    return [{ title, x: Math.max(-5e6, Math.min(5e6, view.x)), y: Math.max(-5e6, Math.min(5e6, view.y)),
+      zoom: Math.min(2, Math.max(.000001, view.zoom)) }];
+  });
+}
+
 export function stateFromJSON(json, { local = false } = {}) {
   const raw = JSON.parse(json);
   if (!raw || raw.version !== 1 || !Array.isArray(raw.boards) || raw.boards.length > boardLimit) {
@@ -373,6 +384,7 @@ export function stateFromJSON(json, { local = false } = {}) {
       description: string(board.description, 400),
       ...(typeof board.iconImage === 'string' && ((local && localImage.test(board.iconImage)) ||
         (board.iconImage.length <= 180000 && imageData.test(board.iconImage))) ? { iconImage: board.iconImage } : {}),
+      ...(Array.isArray(board.views) ? { views: normalizeViews(board.views) } : {}),
       icon: boardIcons.includes(board.icon) ? board.icon : 'folder', cards,
       connections: normalizeConnections(board.connections, originalIds),
     };

@@ -91,6 +91,15 @@
             </button>
             <div class="canvas-hint"><kbd>Espacio</kbd><span>+ arrastrar para mover</span></div>
             <div class="canvas-controls" aria-label="Zoom del lienzo">
+              <section id="canvas-map" aria-label="Mapa del tablero" hidden>
+                <header><strong>Minimapa</strong><small id="map-count"></small>
+                  <button type="button" class="icon-button" data-action="toggle-map" aria-label="Cerrar minimapa" title="Cerrar minimapa"><span data-icon="close"></span></button>
+                </header>
+                <canvas tabindex="0" id="map-preview" aria-label="Minimapa del lienzo. Hacé clic para ir a un punto, arrastrá el marco o usá las flechas para moverte."></canvas>
+              </section>
+              <button type="button" id="toggle-map" class="icon-button" data-action="toggle-map" aria-pressed="false" aria-controls="canvas-map" title="Minimapa (M)" aria-label="Minimapa"><span data-icon="minimap"></span></button>
+              <button type="button" id="saved-views" class="icon-button" data-action="saved-views" title="Vistas guardadas" aria-label="Vistas guardadas" aria-haspopup="dialog"><span data-icon="bookmark"></span></button>
+              <span class="toolbar-divider"></span>
               <button class="icon-button" data-action="zoom-out" aria-label="Alejar" title="Alejar"><span data-icon="minus"></span></button>
               <button id="zoom-label" class="zoom-label" data-action="zoom-reset" title="Volver a 100 %" aria-label="Volver a 100 %">100%</button>
               <button class="icon-button" data-action="zoom-in" aria-label="Acercar" title="Acercar"><span data-icon="plus"></span></button>

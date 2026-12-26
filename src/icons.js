@@ -1,4 +1,6 @@
 const shapes = {
+  minimap: '<path d="M3 5.5 9 3l6 2.5L21 3v15.5L15 21l-6-2.5L3 21V5.5ZM9 3v15.5M15 5.5V21"/>',
+  bookmark: '<path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4V4Z"/>',
   center: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>',
   spritesheet: '<rect x="2" y="3" width="20" height="18" rx="3"/><path d="M8 3v18M2 9h6m-6 6h6m5-6 5 3-5 3z"/>',
   play: '<path d="M6 4 20 12 6 20Z" fill="currentColor"/>',
