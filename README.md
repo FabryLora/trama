@@ -1,10 +1,17 @@
-# Trama 2.8
+# Trama 2.9
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
 
+## Conversar con el tablero
+
+- Abrí un tablero y pulsá el globo de conversación de la barra superior. También podés entrar por **Asistente local → Conversar sin editar**. El panel derecho usa un modelo de Ollama en esta PC y deja libre el lienzo para seguir trabajando.
+- Preguntá «¿Qué queda pendiente?» o «¿Qué tarjetas son importantes y por qué?». **Enter** envía y **Mayús + Enter** agrega una línea. Activá **Solo selección** para consultar las tarjetas seleccionadas. La respuesta usa el estado al enviar el mensaje, con hasta 80 tarjetas, sus niveles y hasta 40 flechas internas. El indicador **parcial** avisa si se recortó información.
+- El chat es de solo lectura. Para modificar el tablero, abrí **Crear o editar con IA** y revisá la propuesta. Se excluyen de la consulta archivos multimedia, respuestas de formularios y tarjetas en marcos bloqueados.
+- Cada tablero tiene su propia conversación en memoria. Se muestran hasta 60 intercambios y se envían al modelo hasta los seis más recientes del tablero junto con la consulta. El botón de papelera borra esa conversación. Al cerrar Trama se descartan todos los chats.
+
 ## Crear o editar un tablero con el asistente local
 
-1. Abrí **Asistente local** desde la barra izquierda o desde el menú de tres puntos. Requiere [Ollama](https://ollama.com/download/windows) en ejecución en esta PC y un modelo de texto descargado. Si lo abrís después de Trama, pulsá el botón para volver a buscar modelos.
+1. Abrí **Asistente local** desde la barra izquierda o **Crear o editar con IA** desde el menú de tres puntos. Requiere [Ollama](https://ollama.com/download/windows) en ejecución en esta PC y un modelo de texto descargado. Si lo abrís después de Trama, pulsá el botón para volver a buscar modelos.
 2. Elegí el modelo y el destino. En **Tablero actual**, probá «Sumá una tabla de presupuesto, ampliá la nota sobre Tokio y organizá las tarjetas por tema». Para limitar los cambios, seleccioná las tarjetas en el lienzo antes de abrir el asistente y elegí **Selección**. Para empezar de cero, elegí **Tablero nuevo**. Pulsá **Generar propuesta** o **Ctrl + Enter**.
 3. Revisá la propuesta. Podés escribir «Agregá una lista para el equipaje» y pulsar **Ajustar propuesta**. Con **Detener** se cancela la generación. Cerrar la ventana descarta el borrador.
 4. Revisá las tarjetas nuevas y las que van a cambiar de contenido o de marco. Usá **Ver original** para comparar. Al reescribir una nota se reemplaza el formato del texto modificado. Pulsá **Aplicar cambios** o **Crear tablero** según el destino. Podés deshacer el conjunto en un solo paso con **Ctrl + Z**.
@@ -18,9 +25,15 @@ Trama consulta Ollama en esta PC mediante `127.0.0.1:11434`. Para generar usa el
 - Elegí **Audio** o arrastrá un archivo MP3, WAV, M4A, OGG o FLAC al lienzo. La reproducción depende de los códecs disponibles en WebView2. Si el asistente crea una tarjeta de audio, usá **Adjuntar audio** para elegir el archivo.
 - Usá el botón del imán junto al zoom para alinear bordes y centros con otras tarjetas al agregar o mover elementos. Se recuerda la preferencia en este equipo. Mantené **Alt** al arrastrar para suspender el ajuste temporalmente.
 
+## Editar varias tarjetas
+
+Seleccioná con **Ctrl + clic**, **Mayús + clic** o arrastrando un rectángulo. La barra izquierda muestra las opciones comunes de fondo, línea superior, jerarquía, fuente, tamaño de texto, dimensiones y carpeta vinculada. **Varios** y las muestras rayadas indican valores distintos. Cada ajuste se puede deshacer para toda la selección con **Ctrl + Z**.
+
+Si las tarjetas son del mismo tipo aparecen controles adicionales según corresponda. Por ejemplo, para dos notas podés elegir la fuente del título y los colores del texto y del resaltado, y para varias listas podés mostrar u ocultar las tareas completadas. Al editar spritesheets podés cambiar los FPS o la reproducción conservando el corte de cada una.
+
 ## Estilo de cada tablero
 
-- Abrí **Estilo del tablero** con la paleta junto al zoom o desde el menú de tres puntos del tablero. Usá **Agregar nivel** para elegir nombres y colores propios o **Usar ejemplo** para empezar con rojo, amarillo y gris. Las flechas cambian la prioridad. Podés ocultar el nombre y la posición de los niveles en las tarjetas.
+- Abrí **Estilo del tablero** con la paleta junto al zoom o desde el menú de tres puntos del tablero. Usá **Agregar nivel** para elegir nombres y colores propios o **Usar ejemplo** para empezar con rojo, amarillo y gris. Pulsá la muestra de cada nivel para elegir entre 12 colores comunes, 12 pastel o un color personalizado. Las flechas cambian la prioridad. Podés ocultar el nombre y la posición de los niveles en las tarjetas.
 - Al seleccionar una o varias tarjetas, elegí un nivel para la **Línea superior**, el **Fondo** o ambos. Si cambiás el color de un nivel se actualizan las tarjetas vinculadas a él. Un color manual desvincula solo esa parte. Si eliminás un nivel, se conserva el último color de las tarjetas que lo usaban.
 - En **Tarjetas nuevas** elegí el tipo, la fuente, el tamaño y los colores. Podés usar niveles o colores propios. Las siguientes tarjetas de ese tipo se crean con ese estilo. Las copias y las plantillas conservan el formato original. Al pasar a un tablero sin ese nivel conservan su color como color manual.
 - La configuración se guarda por tablero y viaja con el tablero exportado.

@@ -66,7 +66,7 @@ const editExamples = [
   ['Crear tabla', 'Armá una tabla comparativa con la información de estas tarjetas.'],
 ];
 
-export function openAssistant(api, showDialog, createBoard, current, selected, applyChanges) {
+export function openAssistant(api, showDialog, createBoard, current, selected, applyChanges, openChat) {
   const scopes = {new:null};
   if (current) scopes.current = boardContext(current);
   if (current && selected.length) scopes.selected = boardContext(current,selected);
@@ -87,6 +87,7 @@ export function openAssistant(api, showDialog, createBoard, current, selected, a
     <div class="plan-examples"></div>
     <div class="plan-status" role="status" aria-live="polite"></div>
     <div class="plan-actions">
+      ${current ? `<button class="button button-subtle" data-converse>${icon('chat')} Conversar sin editar</button>` : ''}
       <button class="button button-subtle" data-reset hidden>Empezar de nuevo</button>
       <button class="button button-subtle" data-stop hidden>Detener</button>
       <button class="button button-primary" data-generate disabled>Generar propuesta</button>
@@ -118,6 +119,7 @@ export function openAssistant(api, showDialog, createBoard, current, selected, a
     create.textContent = scope ? 'Aplicar cambios' : 'Crear tablero';
     for (const button of root.querySelectorAll('[data-scope]')) button.disabled = busy || Boolean(board);
     get('[data-reset]').hidden = !board || busy;
+    if (current) get('[data-converse]').hidden = Boolean(board) || busy;
     input.disabled = busy;
     models.disabled = loading || busy || !models.value;
     refresh.disabled = loading || busy;
@@ -251,6 +253,10 @@ export function openAssistant(api, showDialog, createBoard, current, selected, a
       else createBoard(board);
       dialog.close();
     } catch (error) { message(error.message, true); }
+  };
+  if (current) get('[data-converse]').onclick = () => {
+    dialog.close();
+    openChat(input.value);
   };
   generate.onclick = request;
   refresh.onclick = listModels;

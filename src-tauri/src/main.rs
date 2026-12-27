@@ -108,6 +108,9 @@ async fn call(window: WebviewWindow, op: String, data: Value) -> Result<Value, S
     if op == "localModels" {
         return assistant::models().await.map_err(|err| err.to_string());
     }
+    if op == "askBoard" {
+        return assistant::ask(data).await.map_err(|err| err.to_string());
+    }
     if op == "planBoard" {
         return assistant::plan(data).await.map_err(|err| err.to_string());
     }

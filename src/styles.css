@@ -66,8 +66,9 @@ kbd{font:600 10px Manrope,'Segoe UI',sans-serif;background:var(--hover);border:1
 .nav-caption .icon-button{width:27px;height:27px}
 #boards{display:grid;gap:3px}
 .board-nav-item{position:relative;padding-left:9px;gap:9px}
-.board-nav-item[data-child]{padding-left:21px;font-size:12px;padding-right:2px;gap:6px}
-.board-nav-item[data-child]::before{content:'';height:10px;width:5px;border:0 solid var(--border-strong);border-width:0 0 1px 1px;position:absolute;left:11px;top:10px;border-radius:0 0 0 4px}
+#boards{overflow-x:auto;scrollbar-width:thin}
+.board-nav-item:not([data-depth="0"]){--indent:calc(9px + var(--depth) * 16px);min-width:calc(var(--indent) + 83px);padding-left:var(--indent);font-size:12px;padding-right:5px;gap:6px}
+.board-nav-item:not([data-depth="0"])::before{content:'';height:18px;width:8px;border:0 solid var(--border-strong);border-width:0 0 1px 1px;position:absolute;left:calc(var(--indent) - 13px);top:0;border-radius:0 0 0 4px}
 .nav-item[aria-current],.board-nav-item[aria-current]{color:var(--accent);background:var(--accent-bg);font-weight:800}
 .board-nav-item[aria-current]::after{position:absolute;content:'';right:10px;background:var(--accent);width:5px;height:5px;border-radius:50%}
 .board-nav-item .nav-name{overflow:hidden;text-overflow:ellipsis;padding-right:8px}

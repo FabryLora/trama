@@ -1,4 +1,4 @@
-const groups = [
+export const colorGroups = [
   ['Colores comunes', [
     ['Blanco', '#FFFFFF'], ['Gris', '#667085'], ['Negro', '#202124'], ['Marrón', '#855436'],
     ['Rojo', '#D8393D'], ['Naranja', '#E66A1F'], ['Amarillo', '#EABC26'], ['Verde', '#2D8D56'],
@@ -12,7 +12,7 @@ const groups = [
 ];
 
 export function colorPalette(key, value) {
-  return `${groups.map(([title, colors]) => `<section class="swatch-group"><h3>${title}</h3><div class="swatch-grid">
+  return `${colorGroups.map(([title, colors]) => `<section class="swatch-group"><h3>${title}</h3><div class="swatch-grid">
     ${colors.map(([name, hex]) => `<button type="button" class="preset-swatch" data-action="pick-color" data-color-key="${key}"
       data-value="${hex}" style="--preset:${hex}" title="${name} ${hex}" aria-label="${name} ${hex}" aria-pressed="${value === hex}"></button>`).join('')}
   </div></section>`).join('')}

@@ -48,7 +48,10 @@ body:has(.viewport.is-connecting) .floating .side-tools{visibility:hidden}
 
 
 .card-type-size{display:grid;gap:5px;margin-top:10px;font-weight:750;font-size:10px;color:var(--muted)}
-.card-type-size select{width:100%;border:1px solid var(--border-strong);border-radius:6px;min-height:30px;padding:3px 6px;font-size:12px;background:var(--surface-soft);color:var(--ink)}
+.color-button[data-mixed]{background:repeating-linear-gradient(135deg,var(--surface-soft) 0 6px,var(--border-strong) 6px 12px)}
+.shared-size,.shared-note-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:9px;gap:5px}
+.shared-size label,.shared-options label{display:grid;gap:4px;font-size:10px;font-weight:750;color:var(--muted);min-width:0}
+.shared-options input,.card-type-size select{min-width:0;width:100%;border:1px solid var(--border-strong);border-radius:6px;min-height:30px;padding:3px 6px;font-size:12px;background:var(--surface-soft);color:var(--ink)}
 .card[data-text-size] :is(.note-field,.note-body h2,.note-body h3,.inline-input,[data-body],[data-inline-display],[data-language],[data-name],[data-value],.task-text,.link-summary p,.link-site,.calendar-info strong,.sprite-name,.ai-prompt textarea,.swatch){
   font-size:var(--text-size);line-height:1.4
 }
@@ -72,6 +75,14 @@ body:has(.viewport.is-connecting) .floating .side-tools{visibility:hidden}
 .dialog:has(.board-design) .dialog-actions{position:sticky;bottom:-1px;z-index:1;background:var(--surface);padding:10px 0;border-top:1px solid var(--line)}
 .level-row{display:grid;grid-template-columns:17px 36px minmax(0,1fr) repeat(3,28px);gap:5px;align-items:center}
 .level-row b{font-size:11px;color:var(--muted);text-align:center}
+.level-swatch{height:36px;border:1px solid var(--border-strong);border-radius:7px;background:var(--level);box-shadow:inset 0 0 0 3px var(--surface-soft)}
+.level-swatch:is(:hover,[aria-expanded=true]){outline:2px solid var(--focus);outline-offset:1px}
+.level-presets{grid-column:2/-1;display:grid;gap:7px;padding:12px;margin:4px 0 7px;background:var(--surface-soft);border-radius:9px;border:1px solid var(--line);font-weight:700;font-size:11px;color:var(--muted)}
+.level-presets .swatch-grid{grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+.level-presets .preset-swatch{padding:0}
+.dialog .level-presets label{display:flex;align-items:center;gap:9px;font-size:11px}
+.level-presets output{font:12px Consolas,monospace}
+@media(max-width:490px){.level-presets .swatch-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .level-row .icon-button{width:28px;height:30px;font-size:17px}
 .level-row .icon-button:disabled{opacity:.28}
 .level-row .icon-button[data-op=remove]:hover{color:var(--error)}

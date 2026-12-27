@@ -51,14 +51,24 @@ function countLabel(board) {
 }
 
 export function sidebar(boards, active) {
-  return boards.filter((board) => !board.parentId).map((root) => {
-    const children = boards.filter((board) => ancestors(boards, board)[0]?.id === root.id);
-    return [root, ...children].map((board) => `
-      <button class="board-nav-item" data-action="open-board" data-board="${html(board.id)}"
-          ${board.parentId ? 'data-child' : ''} ${board.id === active ? 'aria-current="page"' : ''} title="${html(board.title)}">
+  const children = new Map();
+  for (const board of boards) {
+    const parent = board.parentId || null;
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent).push(board);
+  }
+  function branch(parent, path) {
+    return (children.get(parent) || []).map(board => {
+      const names = [...path, board.title];
+      const trail = html(names.join(' › '));
+      return `<button class="board-nav-item" data-action="open-board" data-board="${html(board.id)}"
+          data-depth="${path.length}" style="--depth:${path.length}"
+          ${board.id === active ? 'aria-current="page"' : ''} title="${trail}" aria-label="${trail}">
         ${boardIcon(board)}<span class="nav-name">${html(board.title)}</span>
-      </button>`).join('');
-  }).join('');
+      </button>${branch(board.id, names)}`;
+    }).join('');
+  }
+  return branch(null, []);
 }
 
 export function breadcrumbs(boards, board) {

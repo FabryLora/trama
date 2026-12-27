@@ -1,6 +1,7 @@
 import { cardLabels, color, normalizeDesign, paintKeys, textSizes, uid } from './model.js';
 import { titleFonts } from './note-text.js';
 import { colorContrast, escapeHTML as html } from './views.js';
+import { colorGroups } from './color-palette.js';
 import { icon } from './icons.js';
 
 const labels = { topLine: 'Línea superior', background: 'Fondo' };
@@ -26,7 +27,7 @@ export function levelControls(board, card) {
     ${paintKeys.map(field => {
       const id = card?.[field + 'Level'];
       const index = levels.findIndex(l => l.id === id);
-      const name = index < 0 ? (card ? 'Sin nivel' : 'Sin cambios') : (index + 1) + ' · ' + levels[index].name;
+      const name = id === null ? 'Varios' : index < 0 ? (card ? 'Sin nivel' : 'Sin cambios') : (index + 1) + ' · ' + levels[index].name;
       return `<label>${labels[field]}<button class="level-choice" data-action="level-menu" data-level="${field}" aria-haspopup="menu">
         <i style="background:${color(card?.[field]) || 'transparent'}"></i><span>${html(name)}</span>${icon('chevron-down')}
       </button></label>`;
@@ -37,7 +38,7 @@ export function levelControls(board, card) {
 export function levelMenu(board, field, card) {
   const levels = board.design.levels;
   return [...levels, null].map((level, i) => {
-    const selected = Boolean(card && (card[field+'Level'] || '') === (level?.id || ''));
+    const selected = Boolean(card && card[field+'Level'] !== null && (card[field+'Level'] || '') === (level?.id || ''));
     return `<button role="menuitemradio" aria-checked="${selected}" class="menu-item level-item"
       data-action="apply-level" data-level="${field}" data-index="${i}">
       <i style="background:${level?.color || 'transparent'}"></i>
@@ -47,15 +48,28 @@ export function levelMenu(board, field, card) {
   }).join('');
 }
 
+function presets(level, index) {
+  return `<div class="level-presets" id="level-presets-${index}" hidden>
+    ${colorGroups.map(([title,colors]) => `<span>${title}</span><div class="swatch-grid">
+      ${colors.map(([name,hex]) => `<button class="preset-swatch" type="button" data-hex="${hex}"
+        aria-label="${name} ${hex}" title="${name} ${hex}" aria-pressed="${level.color.toUpperCase()===hex}"
+        style="--preset:${hex}"></button>`).join('')}
+    </div>`).join('')}
+    <label>Personalizado <input type="color" value="${level.color}" data-prop="color" aria-label="Color personalizado del nivel ${index+1}"><output>${level.color.toUpperCase()}</output></label>
+  </div>`;
+}
+
 function levelRow(level, index, count) {
   const button = (op, title, glyph, disabled) => `<button type="button" class="icon-button" title="${title}" aria-label="${title}" data-op="${op}" ${disabled ? 'disabled' : ''}>${glyph}</button>`;
   return `<div class="level-row" data-index="${index}">
     <b>${index + 1}</b>
-    <input type="color" aria-label="Color del nivel ${index + 1}" value="${level.color}" data-prop="color">
+    <button type="button" class="level-swatch" data-op="colors" aria-label="Color del nivel ${index + 1}"
+      aria-expanded="false" aria-controls="level-presets-${index}" title="Elegir color" style="--level:${level.color}"></button>
     <input aria-label="Nombre del nivel ${index + 1}" placeholder="Nombre del nivel" maxlength="48" required value="${html(level.name)}" data-prop="name">
     ${button('up', 'Subir prioridad', '↑', index === 0)}
     ${button('down', 'Bajar prioridad', '↓', index === count - 1)}
     ${button('remove', 'Eliminar nivel', icon('trash'))}
+    ${presets(level,index)}
   </div>`;
 }
 
@@ -127,10 +141,34 @@ export function editDesign(board, formDialog, save) {
     renderFields();
   }
 
+  function chooseLevelColor(row, value) {
+    const hex = value.toUpperCase();
+    levels[row.dataset.index].color = hex;
+    row.querySelector('.level-swatch').style.setProperty('--level',hex);
+    row.querySelector('output').textContent = hex;
+    row.querySelector('[data-prop=color]').value = hex;
+    for (const swatch of row.querySelectorAll('[data-hex]')) swatch.setAttribute('aria-pressed', String(swatch.dataset.hex === hex));
+    renderFields();
+  }
+
   root.onclick = event => {
+    const row = event.target.closest('.level-row');
+    if (event.target.dataset.hex) {
+      chooseLevelColor(row, event.target.dataset.hex);
+      return;
+    }
     const op = event.target.closest('[data-op]')?.dataset.op;
     if (!op) return;
     const index = Number(event.target.closest('[data-index]')?.dataset.index);
+    if (op === 'colors') {
+      const panel = row.querySelector('.level-presets');
+      const opening = panel.hidden;
+      for (const el of root.querySelectorAll('.level-presets')) {
+        el.hidden = !opening || el !== panel;
+        el.closest('.level-row').querySelector('.level-swatch').setAttribute('aria-expanded', String(!el.hidden));
+      }
+      return;
+    }
     if (op === 'example') {
       for (const [name, hex] of example) levels.push({ id: uid(), name, color: hex });
     } else if (op === 'add') {
@@ -153,6 +191,7 @@ export function editDesign(board, formDialog, save) {
 
   root.oninput = ({ target }) => {
     const { prop, choice, custom, style } = target.dataset;
+    if (prop === 'color') return chooseLevelColor(target.closest('.level-row'),target.value);
     if (prop) {
       levels[target.closest('[data-index]').dataset.index][prop] = target.value;
       renderFields();

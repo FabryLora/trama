@@ -2,6 +2,8 @@ import { copyReferences, mapReferences, referenceIndex, referencesIn } from './r
 import { audioTypes, rowLimit, columnLimit, question, questionLimit, questionTypes, submitAnswers } from './data-cards.js';
 import { alignment, showGuides } from './alignment.js';
 import { positionChanges } from './board-edit.js';
+import { commonStyle, mixedOption, sharedOptions, changeShared } from './shared-options.js';
+import { setupBoardChat } from './board-chat.js';
 import { openAssistant } from './assistant.js';
 import { arrangePlan } from './board-plan.js';
 import { canvasMap } from './minimap.js';
@@ -172,7 +174,19 @@ function showWorkspace(visible) {
   workspaceToggle.title = label;
 }
 
+let chatHidSidebar = false;
+function chatLayout(open) {
+  if (open && !$('workspace-sidebar').hidden && $('board-view').clientWidth < 730 * uiScale) {
+    showWorkspace(false);
+    chatHidSidebar = true;
+  } else if (!open && chatHidSidebar) {
+    showWorkspace(true);
+    chatHidSidebar = false;
+  }
+}
+
 function toggleWorkspace() {
+  chatHidSidebar = false;
   const visible = $('workspace-sidebar').hidden;
   showWorkspace(visible);
   try {
@@ -396,8 +410,8 @@ function colorField(key, label, custom, fallback, resetLabel) {
   const value = color(custom) || color(fallback) || '#28251F';
   return `<div class="inspector-color"><span class="color-label">${label}</span>
     <button type="button" class="color-button" data-action="color-picker" data-color-key="${key}" data-value="${value}"
-      style="--swatch-value:${value}" aria-label="${label}" aria-haspopup="dialog" ${custom || key !== 'topLine' ? '' : 'data-unset'}></button>
-    ${resetLabel ? `<button type="button" class="icon-button inspector-reset" data-action="reset-appearance" data-field="${key}" aria-label="${resetLabel}" title="${resetLabel}" ${custom ? '' : 'hidden'}>${icon('close')}</button>` : ''}
+      style="--swatch-value:${value}" aria-label="${label}" aria-haspopup="dialog" ${custom === null ? 'data-mixed title="Varios colores"' : custom || key !== 'topLine' ? '' : 'data-unset'}></button>
+    ${resetLabel ? `<button type="button" class="icon-button inspector-reset" data-action="reset-appearance" data-field="${key}" aria-label="${resetLabel}" title="${resetLabel}" ${custom || custom === null ? '' : 'hidden'}>${icon('close')}</button>` : ''}
   </div>`;
 }
 
@@ -422,14 +436,15 @@ function connectionInspector(edge) {
 function textSizeTools(card) {
   return `<label class="card-type-size">Texto de toda la tarjeta
     <select data-card-size aria-label="Tamaño de todo el texto">
-      <option value="">Predeterminado</option>
+      ${mixedOption(card.textSize)}<option value="">Predeterminado</option>
       ${textSizes.map(px => `<option value="${px}" ${px === card.textSize ? 'selected' : ''}>${px} px</option>`).join('')}
     </select></label>`;
 }
 
 function setCardTextSize(card, size) {
-  if (!card) return;
-  change(() => {
+  const cards = groupSelection.size ? selectedCards() : [card].filter(Boolean);
+  if (!cards.length || (size && !textSizes.includes(size))) return;
+  change(() => cards.forEach(card => {
     if (size) card.textSize = size;
     else delete card.textSize;
     // Clear local sizes while keeping lists, emphasis, colors and links editable.
@@ -445,7 +460,34 @@ function setCardTextSize(card, size) {
       }
       card[key] = sanitizeNoteHTML(fragment.innerHTML);
     }
-  });
+  }));
+}
+
+function setNotePaint(card, field, value) {
+  for (const key of ['title','body']) {
+    if (!card[key]) continue;
+    const template = document.createElement('template');
+    template.innerHTML = card[key + 'Html'] || html(card[key]);
+    for (const node of template.content.querySelectorAll('[style],font[color]')) {
+      node.style[field] = '';
+      if (field === 'color') node.removeAttribute('color');
+    }
+    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    while (walker.nextNode()) texts.push(walker.currentNode);
+    for (const text of texts) {
+      if (!value || !text.data.trim()) continue;
+      let span = text.parentElement;
+      if (span?.localName !== 'span' || span.childNodes.length > 1) {
+        span = document.createElement('span');
+        text.replaceWith(span);
+        span.append(text);
+      }
+      span.style[field] = value;
+    }
+    if (template.innerHTML.length <= 100000) card[key + 'Html'] = sanitizeNoteHTML(template.innerHTML);
+    else toast('Un texto con demasiado formato conservó su color anterior.');
+  }
 }
 
 function noteStyleControls(card) {
@@ -617,13 +659,33 @@ function carouselActions(card) {
   </div>`;
 }
 
+function appearanceTools(cards) {
+  const shared = cards.length > 1;
+  const style = shared ? commonStyle(cards) : cards[0];
+  return `<div class="inspector-colors">
+      ${colorField('background', 'Fondo', style.background, computedBackground(cards[0]), 'Restaurar fondo')}
+      ${colorField('topLine', 'Línea superior', style.topLine, '#B45C44', 'Quitar línea superior')}
+    </div>
+    ${levelControls(activeBoard(), style)}
+    <label class="card-type-size">${shared ? 'Fuente' : 'Fuente de la tarjeta'}<select data-card-font>${mixedOption(style.font)}${fontOptions(style.font)}</select></label>
+    ${textSizeTools(style)}`;
+}
+
 function groupTools(count) {
+  const cards = selectedCards();
   const images = selectedImages().length;
   const alignments = [
     ['left', 'Izquierda', 'alignLeft'], ['center', 'Centro horizontal', 'alignCenter'], ['right', 'Derecha', 'alignLeft'],
     ['top', 'Arriba', 'alignTop'], ['middle', 'Centro vertical', 'alignMiddle'], ['bottom', 'Abajo', 'alignTop'],
   ];
-  return `${levelControls(activeBoard())}
+  return `${appearanceTools(cards)}
+    ${sharedOptions(cards,colorField)}
+    <div class="inspector-actions">
+      ${cards.some(c => c.frameHeight) && cards.every(c => canFitContent(c)) ? inspectorAction('fit-content','Ajustar al contenido','fit') : ''}
+      ${inspectorAction('link-folder','Vincular carpeta','folder')}
+      ${cards.some(c => c.folderPath) ? inspectorAction('unlink-folder','Quitar vínculo','minus') : ''}
+    </div>
+    <h3 class="tool-caption">Organizar</h3>
     ${inspectorAction('create-frame', 'Crear marco', 'grid')}
     ${inspectorAction('save-group', 'Guardar plantilla', 'layers')}
     ${inspectorAction('group-board', 'Crear subtablero', 'folder')}
@@ -637,6 +699,14 @@ function groupTools(count) {
       ${inspectorAction('duplicate-group', 'Duplicar grupo', 'duplicate')}
       ${inspectorAction('delete-group', `Eliminar ${count} tarjetas`, 'trash')}
     </div>`;
+}
+
+function canFitContent(card) {
+  return !['image','carousel','video','spritesheet','heading'].includes(card.type);
+}
+
+function editingCards(card) {
+  return groupSelection.size ? selectedCards() : [card].filter(Boolean);
 }
 
 function selectedCards() {
@@ -755,7 +825,7 @@ function positionTools() {
   const barWidth = bar.offsetWidth * uiScale;
   const barHeight = bar.offsetHeight * uiScale;
   const top = document.querySelector('.window-header').getBoundingClientRect().bottom + 4;
-  const barLeft = clamp((rect.left + rect.right - barWidth) / 2, Math.min(view.left + 6, innerWidth - barWidth - 12), innerWidth - barWidth - 12);
+  const barLeft = clamp((rect.left + rect.right - barWidth) / 2, Math.min(view.left + 6, view.right - barWidth - 12), view.right - barWidth - 12);
   let barTop = clamp(rect.top - barHeight - gap, top, innerHeight - barHeight - 12);
   const headerBottom = Math.max(...[$('board-title'), $('board-name'), $('placement-mode').parentElement]
     .map(item => item.getBoundingClientRect())
@@ -772,7 +842,7 @@ function positionTools() {
   const neighbors = Array.from(stage.querySelectorAll('.card:not(.is-selected)'), el => el.getBoundingClientRect());
   const candidates = [];
   function candidate(x, y, limit = innerHeight - 10) {
-    if (x < 6 || x + width > innerWidth - 10 || y < view.top || limit - y < 60) return;
+    if (x < 6 || x + width > view.right - 10 || y < view.top || limit - y < 60) return;
     const bottom = Math.min(y + height, limit);
     if (x < barLeft + barWidth && x + width > barLeft && y < barTop + barHeight && bottom > barTop) return;
     let cost = (height - (bottom - y)) * width * .5;
@@ -785,7 +855,7 @@ function positionTools() {
     candidates.push({ x, y, limit, cost });
   }
   const sideY = clamp(rect.top, view.top + 5, innerHeight - height - 10);
-  const center = clamp((rect.left + rect.right - width) / 2, view.left + 5, innerWidth - width - 12);
+  const center = clamp((rect.left + rect.right - width) / 2, view.left + 5, view.right - width - 12);
   candidate(rect.right + gap, sideY);
   candidate(rect.left - width - gap, sideY);
   candidate(center, Math.max(rect.bottom + gap, barTop + barHeight + 6), innerHeight - 65 * uiScale);
@@ -820,6 +890,7 @@ function floatInspector(entering) {
 }
 
 function updateInspector() {
+  boardChat.selectionChanged();
   const card = findCard(selection);
   const edge = activeConnection();
   const count = groupSelection.size;
@@ -846,13 +917,7 @@ function updateInspector() {
     : `${cardTitle(findCard(edge.from), state.boards)} → ${cardTitle(findCard(edge.to), state.boards)}`;
   const connecting = Boolean(connectingFrom);
   const controls = count ? groupTools(count) : card ? `
-    <div class="inspector-colors">
-      ${colorField('background', 'Fondo', card.background, computedBackground(card), 'Restaurar fondo')}
-      ${colorField('topLine', 'Línea superior', card.topLine, '#B45C44', 'Quitar línea superior')}
-    </div>
-    ${levelControls(activeBoard(), card)}
-    <label class="card-type-size">Fuente de la tarjeta<select data-card-font>${fontOptions(card.font)}</select></label>
-    ${textSizeTools(card)}
+    ${appearanceTools([card])}
     ${card.type === 'note' ? noteStyleControls(card) : ''}
     ${card.type === 'carousel' ? carouselActions(card) : ''}
     ${card.type === 'spritesheet' ? `<div class="inspector-actions">
@@ -875,7 +940,7 @@ function updateInspector() {
       ${inspectorAction('card-references', references.has(card.id) ? 'Referencias (' + references.get(card.id).size + ')' : 'Vincular por referencia', 'link')}
       ${inspectorAction('connect-card', 'Conectar', 'connect', `aria-pressed="${connecting}"`)}
       ${connecting ? '<p class="inspector-hint" role="status">Elegí la tarjeta de destino.</p>' : ''}
-      ${card.frameHeight && !['image','carousel','video','spritesheet','heading'].includes(card.type) ? inspectorAction('fit-content', 'Ajustar al contenido', 'fit') : ''}
+      ${card.frameHeight && canFitContent(card) ? inspectorAction('fit-content', 'Ajustar al contenido', 'fit') : ''}
       ${inspectorAction('duplicate-card', 'Duplicar', 'duplicate')}
       ${inspectorAction('delete-card', 'Eliminar', 'trash')}
     </div>` : connectionInspector(edge);
@@ -1324,6 +1389,7 @@ function render(resetView = false) {
   else homeButton.setAttribute('aria-current', 'page');
   $('breadcrumbs').innerHTML = breadcrumbs(state.boards, board);
   $('board-view').hidden = !board;
+  boardChat.sync();
   $('focus-mode').hidden = !board;
   if (!board && document.querySelector('.window.focus-mode')) actions.focus();
   $('home-view').hidden = Boolean(board);
@@ -1550,6 +1616,22 @@ function chooseColor(key, value) {
       previewConnection(edge);
       refreshColorField(key, selected);
     } });
+    return;
+  }
+  if (groupSelection.size) {
+    const cards = selectedCards();
+    if (paintKeys.includes(key)) change(() => {
+      for (const card of cards) {
+        delete card[key + 'Level'];
+        card[key] = selected;
+      }
+    });
+    if (key === 'heading' && cards.every(c => c.type === 'heading')) {
+      change(() => cards.forEach(card => { card.color = selected; }));
+    }
+    if (['allText','allHighlight'].includes(key) && cards.every(c => c.type === 'note')) {
+      change(() => cards.forEach(card => setNotePaint(card,key === 'allText' ? 'color' : 'backgroundColor',selected)));
+    }
     return;
   }
   const card = findCard(selection);
@@ -3037,6 +3119,7 @@ function createPlannedBoard(board) {
 }
 
 const actions = {
+  'toggle-chat': () => boardChat.toggle(),
   'ai-board': () => {
     commitTaskDrafts();
     const current = activeBoard();
@@ -3056,7 +3139,7 @@ const actions = {
       });
       if (moved.length || proposal.additions.length) fit('all');
       toast('Cambios aplicados. Deshacé con ' + shortcutName('undo') + '.');
-    });
+    }, prompt => boardChat.open(prompt));
   },
   'select-frame': editFrame,
   'create-frame': createFrame,
@@ -3075,16 +3158,19 @@ const actions = {
     catch { toast('El cambio solo se aplicará en esta sesión.'); }
   },
   'link-folder': async (_button, card) => {
-    if (!card) return;
+    const cards = editingCards(card);
+    if (!cards.length) return;
     try {
       const path = await api.chooseFolder();
-      if (path && findCard(card.id) === card) change(() => { card.folderPath = path; });
+      if (path && cards.every(c => findCard(c.id) === c && !lockedCards.has(c.id))) {
+        change(() => cards.forEach(c => { c.folderPath = path; }));
+      }
     } catch (error) { toast(error.message || 'No se pudo vincular esa carpeta.'); }
   },
   'open-folder': (_button, card) => {
     if (card?.folderPath) api.openFolder(card.folderPath).catch(() => toast('No se encontró la carpeta. Podés cambiar el vínculo desde la tarjeta.'));
   },
-  'unlink-folder': (_button, card) => { if (card) change(() => { delete card.folderPath; }); },
+  'unlink-folder': (_button, card) => change(() => editingCards(card).forEach(c => { delete c.folderPath; })),
   'open-media': (_button, card) => viewMedia(card),
   theme: toggleTheme,
   focus: () => {
@@ -3144,7 +3230,7 @@ const actions = {
   'center-card': (_button, card) => centerCard(card),
   'zoom-in': () => stepZoom(1),
   'zoom-out': () => stepZoom(-1),
-  'level-menu': button => openPopover(button, levelMenu(activeBoard(), button.dataset.level, findCard(selection))),
+  'level-menu': button => openPopover(button, levelMenu(activeBoard(), button.dataset.level, groupSelection.size ? commonStyle(selectedCards()) : findCard(selection))),
   'apply-level': button => {
     const cards = groupSelection.size ? selectedCards() : [findCard(selection)].filter(Boolean);
     const level = activeBoard().design.levels[Number(button.dataset.index)];
@@ -3321,7 +3407,8 @@ const actions = {
     });
   },
   'board-menu': (button) => openMenu(button, [
-    entry('ai-board', 'Asistente local', 'spark'),
+    ...(activeBoard() ? [entry('toggle-chat', 'Conversar sobre el tablero', 'chat')] : []),
+    entry('ai-board', 'Crear o editar con IA', 'spark'),
     ...(activeBoard() ? [entry('board-design', 'Estilo del tablero', 'palette')] : []),
     ...(activeBoard() ? [entry('edit-board', 'Editar tablero', 'edit'), entry('new-subboard', 'Nuevo subtablero', 'folder'), null] : []),
     ...(activeBoard() ? [entry('saved-views', 'Vistas guardadas', 'bookmark')] : []),
@@ -3348,10 +3435,14 @@ const actions = {
     const field = button.dataset.field;
     const edge = activeConnection();
     if (edge && field === 'wire') change(() => { edge.color = ''; });
-    if (card && Object.hasOwn(appearanceFields, field)) change(() => setLevel(card, field, null));
+    if (paintKeys.includes(field)) change(() => editingCards(card).forEach(c => setLevel(c, field, null)));
+    if (['allText','allHighlight'].includes(field) && groupSelection.size) {
+      change(() => selectedCards().filter(c => c.type === 'note').forEach(c =>
+        setNotePaint(c,field === 'allText' ? 'color' : 'backgroundColor','')));
+    }
   },
   'fit-content': (_button, card) => {
-    if (card?.frameHeight) change(() => { delete card.frameHeight; });
+    change(() => editingCards(card).filter(canFitContent).forEach(c => { delete c.frameHeight; }));
   },
   'group-board': () => {
     const cards = selectedCards();
@@ -3468,16 +3559,24 @@ function editConnectionField(input, commit) {
 
 inspector.addEventListener('input', (event) => editConnectionField(event.target, false));
 
+inspector.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.target.matches('input[data-shared]')) event.target.blur();
+});
+
 inspector.addEventListener('change', (event) => {
   const input = event.target;
+  if (input.dataset.shared && groupSelection.size) {
+    if (!input.reportValidity()) return;
+    change(() => changeShared(selectedCards(),input.dataset.shared,input.value));
+    return;
+  }
   if (input.hasAttribute('data-card-font')) {
-    const card = findCard(selection);
-    if (!card) return;
-    change(() => {
+    const cards = editingCards(findCard(selection));
+    change(() => cards.forEach(card => {
       if (Object.hasOwn(titleFonts, input.value)) card.font = input.value;
       else delete card.font;
-      if (card.type === 'note') delete card.titleFont;
-    });
+      if (card.type === 'note' && cards.length === 1) delete card.titleFont;
+    }));
     return;
   }
   if (input.name === 'titleFont' && Object.hasOwn(titleFonts, input.value)) {
@@ -4367,10 +4466,15 @@ window.addEventListener('blur', () => {
   if (interaction) endInteraction({ pointerId: interaction.id, type: 'pointercancel' });
 });
 window.addEventListener('resize', () => closeMenu());
+const boardChat = setupBoardChat(api, activeBoard, () => selection ? [selection] : [...groupSelection], chatLayout);
+let resizeFrame;
 new ResizeObserver(() => {
-  if (!activeBoard()) return;
-  if (fitMode) fit(fitMode);
-  else layoutWorld();
+  cancelAnimationFrame(resizeFrame);
+  resizeFrame = requestAnimationFrame(() => {
+    if (!activeBoard()) return;
+    if (fitMode) fit(fitMode);
+    else layoutWorld();
+  });
 }).observe(viewport);
 
 try {

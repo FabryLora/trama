@@ -104,6 +104,7 @@
     copyTasks: copy, copyColor: copy, copyCode: copy,
     setTheme: theme => call('theme', { theme }),
     localModels: () => call('localModels'),
+    askBoard: data => call('askBoard', data),
     planBoard: data => call('planBoard', data),
     cancelPlan: id => call('cancelPlan', { id }),
     codexCatalog: () => call('catalog'),
