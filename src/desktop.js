@@ -103,6 +103,7 @@
     openLink: url => call('link', { url }),
     copyTasks: copy, copyColor: copy, copyCode: copy,
     setTheme: theme => call('theme', { theme }),
+    mcp: (op, data = {}) => call(op, data),
     localModels: () => call('localModels'),
     askBoard: data => call('askBoard', data),
     planBoard: data => call('planBoard', data),

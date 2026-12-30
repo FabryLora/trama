@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="assistant.css">
   <link rel="stylesheet" href="board-chat.css">
+  <link rel="stylesheet" href="mcp.css">
   <link rel="stylesheet" href="data-cards.css">
   <link rel="stylesheet" href="sprites.css">
   <script type="module" src="desktop.js"></script>
@@ -51,6 +52,7 @@
           <button type="button" id="update-notice" class="button" data-action="updates" hidden>
             <span data-icon="export"></span><span class="update-caption">Actualizar</span>
           </button>
+          <button id="mcp-indicator" class="button" data-action="mcp-stop" title="Dejar de compartir el tablero por MCP" hidden>MCP · Detener</button>
           <button id="toggle-chat" class="icon-button" data-action="toggle-chat" aria-label="Conversar sobre el tablero" title="Conversar sobre el tablero" aria-expanded="false" aria-controls="board-chat" hidden><span data-icon="chat"></span></button>
           <button id="focus-mode" class="icon-button" data-action="focus" aria-label="Modo foco" aria-pressed="false" title="Modo foco (F8)"><span data-icon="focus"></span></button>
           <button id="accessibility-toggle" class="icon-button" data-action="accessibility" aria-label="Accesibilidad" title="Accesibilidad" aria-haspopup="menu"><span data-icon="accessibility"></span></button>

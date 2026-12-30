@@ -2,6 +2,7 @@
 mod assistant;
 mod codex;
 mod files;
+mod mcp;
 mod preview;
 mod store;
 mod update;
@@ -52,6 +53,13 @@ fn process(window: WebviewWindow, op: String, data: Value) -> Result<Value> {
                     Ok(Value::Null)
                 }
             }
+        }
+        "mcpCommand" => {
+            let path = std::env::current_exe()?;
+            Ok(json!(path.to_string_lossy()))
+        }
+        "mcpOpen" | "mcpNext" | "mcpReply" | "mcpClose" => {
+            window.state::<mcp::Bridge>().call(&op, &data)
         }
         "load" => Ok(store.load(data["backup"] == true)?.unwrap_or_default()),
         "save" => {
@@ -151,6 +159,10 @@ fn media_chunk(store: tauri::State<Store>, request: tauri::ipc::Request<'_>) -> 
     run().map_err(|e| e.to_string())
 }
 fn main() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mcp")) {
+        mcp::stdio();
+        return;
+    }
     if update::run_helper() {
         return;
     }
@@ -178,6 +190,7 @@ fn main() {
             for dir in ["blobs", "media"] {
                 app.asset_protocol_scope().allow_directory(root.join(dir), false)?;
             }
+            app.manage(mcp::Bridge::new(root.clone()));
             app.manage(store);
             app.manage(update::UpdateState::default());
             let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

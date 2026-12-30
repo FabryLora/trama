@@ -3,6 +3,7 @@ import { audioTypes, rowLimit, columnLimit, question, questionLimit, questionTyp
 import { alignment, showGuides } from './alignment.js';
 import { positionChanges } from './board-edit.js';
 import { commonStyle, mixedOption, sharedOptions, changeShared } from './shared-options.js';
+import { setupMcp } from './mcp-panel.js';
 import { setupBoardChat } from './board-chat.js';
 import { openAssistant } from './assistant.js';
 import { arrangePlan } from './board-plan.js';
@@ -1367,6 +1368,7 @@ function renderStage(boardId, markup) {
 }
 
 function render(resetView = false) {
+  mcp.sync();
   const board = activeBoard();
   references = referenceIndex(state.references);
   referencedCards = new Map();
@@ -3119,6 +3121,11 @@ function createPlannedBoard(board) {
 }
 
 const actions = {
+  'mcp-board': () => {
+    commitTaskDrafts();
+    mcp.settings();
+  },
+  'mcp-stop': () => mcp.stop(),
   'toggle-chat': () => boardChat.toggle(),
   'ai-board': () => {
     commitTaskDrafts();
@@ -3409,6 +3416,7 @@ const actions = {
   'board-menu': (button) => openMenu(button, [
     ...(activeBoard() ? [entry('toggle-chat', 'Conversar sobre el tablero', 'chat')] : []),
     entry('ai-board', 'Crear o editar con IA', 'spark'),
+    ...(activeBoard() ? [entry('mcp-board', $('mcp-indicator').hidden ? 'Compartir por MCP' : 'Detener MCP', 'connect')] : []),
     ...(activeBoard() ? [entry('board-design', 'Estilo del tablero', 'palette')] : []),
     ...(activeBoard() ? [entry('edit-board', 'Editar tablero', 'edit'), entry('new-subboard', 'Nuevo subtablero', 'folder'), null] : []),
     ...(activeBoard() ? [entry('saved-views', 'Vistas guardadas', 'bookmark')] : []),
@@ -4466,6 +4474,18 @@ window.addEventListener('blur', () => {
   if (interaction) endInteraction({ pointerId: interaction.id, type: 'pointercancel' });
 });
 window.addEventListener('resize', () => closeMenu());
+const mcp = setupMcp(api, activeBoard, showDialog, measurePlan, (board, plan) => {
+  if (!storageReadable || interaction || commitTaskDrafts()) throw Error('El tablero cambió. Solicitá otra propuesta.');
+  change(() => {
+    board.cards = plan.cards;
+    board.frames = plan.frames;
+    board.connections = plan.connections;
+    groupSelection.clear();
+    selection = selectedConnection = connectingFrom = null;
+  });
+  if (plan.added.length || plan.groups.length || plan.edits.some(({before,after}) => before.x !== after.x || before.y !== after.y)) fit('all');
+  toast('Propuesta aplicada. Deshacé con ' + shortcutName('undo') + '.');
+},toast);
 const boardChat = setupBoardChat(api, activeBoard, () => selection ? [selection] : [...groupSelection], chatLayout);
 let resizeFrame;
 new ResizeObserver(() => {
@@ -4553,6 +4573,7 @@ await loadWorkspace();
 // A failed first load lets the waiting helper restore the previous executable before editing.
 if (api.updates.updated && !storageReadable) await api.updates.startFailed();
 api.onClosing(async () => {
+  mcp.stop();
   if (storageReadable) await flushWorkspace();
 });
 render(true);

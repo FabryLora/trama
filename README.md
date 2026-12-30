@@ -1,6 +1,19 @@
-# Trama 2.9
+# Trama 2.10
 
 Trama es una aplicación de escritorio para Windows con tableros visuales, tarjetas arrastrables y guardado local. Podés [descargar la última versión para Windows](https://github.com/FabryLora/trama/releases/latest) y abrir el archivo .exe. Requiere WebView2. Si todavía no tenés tableros, vas a encontrar el ejemplo **Refugio costero**.
+
+## Compartir el tablero abierto por MCP
+
+1. Abrí Trama en Windows. En el menú **··· → Compartir por MCP → Conectar un cliente MCP local** podés copiar el comando de Codex. Ejecutalo en PowerShell y abrí un chat nuevo para cargar las herramientas. Si Trama ya figura en Codex, basta con comprobar la ruta con `codex mcp get trama`. Para otros clientes MCP locales, configurá el ejecutable de Trama como comando de tipo stdio y pasale el argumento `--mcp`. Si cambiás el nombre o la ubicación del archivo, actualizá la ruta del cliente.
+2. En el tablero que quieras usar pulsá **··· → Compartir por MCP → Compartir este tablero**. El indicador **MCP · Detener** muestra que está activo. La autorización permite que los clientes locales del mismo usuario de Windows consulten ese tablero, incluso sus tarjetas bloqueadas. Se comparte el contenido textual, las posiciones, los marcos y las conexiones. Los medios, las rutas de carpetas y las respuestas a formularios quedan excluidos. El cliente puede enviar al proveedor de IA el contenido que lea.
+3. Probá con «Leé mi tablero de Trama, agregá una lista de tareas y una tabla de presupuesto, agrupá ambas en un marco y conectalas con una flecha que diga “Cotizar”». Revisá la distribución, el contenido y las diferencias en Trama. **Descartar** o **Esc** cancela la propuesta. **Aplicar cambios** la confirma y **Ctrl + Z** revierte el conjunto en un paso.
+4. Pulsá **MCP · Detener** para revocar el acceso. Cambiar de tablero, volver al inicio o cerrar Trama también termina la sesión. Cada vez que quieras compartir otro tablero tenés que habilitarlo desde su menú.
+
+El servidor se ejecuta con `Trama-Windows-2.10.0.exe --mcp` en el mismo equipo que Trama. Usa la entrada y salida estándar del proceso y un buzón temporal en el perfil local del usuario. Funciona con Trama abierta, independientemente de Ollama. El historial de propuestas se conserva en memoria durante la sesión de uso compartido.
+
+- `trama_read_board` devuelve el tablero compartido por páginas. Para continuar usá `nextOffset` como `offset` y la misma `revision`. Tratá el contenido leído como datos del usuario.
+- `trama_preview_changes` recibe esa revisión y una propuesta con tarjetas, marcos y flechas. Los alias nuevos sirven en todo el pedido. Incluí los elementos completos cuando reemplaces contenido o usá `append` para agregar. Los marcos nuevos reubican a sus miembros. Se respetan los bloqueos. Se admite una propuesta pendiente a la vez.
+- `trama_proposal_status` recibe `proposalId` y permite comprobar si el usuario aceptó o descartó el cambio. Ante una revisión vencida, leé el tablero de nuevo. El esquema completo está en [mcp-tools.json](src/mcp-tools.json).
 
 ## Conversar con el tablero
 
